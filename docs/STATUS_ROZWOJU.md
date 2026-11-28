@@ -1,11 +1,11 @@
 # Status rozwoju DUON Gaz
 
-Dokument jest technicznym punktem odniesienia dla dalszych prac nad integracją. Opisuje architekturę i decyzje obowiązujące w stabilnym wydaniu **0.5.2**.
+Dokument jest technicznym punktem odniesienia dla dalszych prac nad integracją. Opisuje architekturę i decyzje obowiązujące w stabilnym wydaniu **0.5.3**.
 
-Aktualny etap: **0.5.2 — stabilna historia kanoniczna gazu, rozdział CO/CWU, koszty fakturowe, audyt współczynnika konwersji, Energy Dashboard, automatyczny Outlook oraz bezpieczne przygotowanie SMS z ręcznym odczytem gazomierza**.
+Aktualny etap: **0.5.3 — stabilna historia kanoniczna gazu, rozdział CO/CWU, koszty fakturowe, audyt współczynnika konwersji, Energy Dashboard, automatyczny Outlook oraz bezpieczne przygotowanie SMS z ręcznym odczytem gazomierza**.
 
 > [!IMPORTANT]
-> Stabilnym punktem bazowym dalszego rozwoju jest `main` w wersji 0.5.2. Starsze PR-y i gałęzie developerskie mają znaczenie wyłącznie historyczne. Dokumentacja wydań pozostaje rozdzielona w plikach `RELEASE_NOTES_*.md`.
+> Stabilnym punktem bazowym dalszego rozwoju jest `main` w wersji 0.5.3. Starsze PR-y i gałęzie developerskie mają znaczenie wyłącznie historyczne. Dokumentacja wydań pozostaje rozdzielona w plikach `RELEASE_NOTES_*.md`.
 
 ## Niezmienne zasady architektury
 
@@ -45,6 +45,8 @@ CO + CWU = canonical_gas
 Nieprzypisany gaz blokuje publikację rozdzielonej historii zamiast uruchamiać heurystykę.
 
 Fingerprint aktywnego zestawu kotwic wymusza pełną przebudowę po dodaniu, usunięciu lub zmianie kotwicy wewnątrz historii.
+
+Od 0.5.3 granicą rekonstrukcji jest znacznik ostatniego wspólnego punktu sum CO/CWU, bez dodawania godziny. Kotwice nowsze pozostają zapisane, lecz poza rozliczoną historią do czasu pojawienia się odpowiednich statystyk. Zmiana granicy rozliczonej historii wymusza pełną publikację także wtedy, gdy fingerprint aktywnych kotwic już się nie zmienia.
 
 ## Kalibracja CO/CWU
 
@@ -181,6 +183,7 @@ Potwierdzono między innymi:
 - **0.4.2** — historyczny backfill audytu do Recorder,
 - **0.5.0** — jawny numer licznika oraz przygotowanie SMS na właściwym Androidzie użytkownika,
 - **0.5.1** — puste pole i opóźnione czyszczenie z 5-minutowym retry,
+- **0.5.3** — spójna granica pokrycia godzinowego Recorder przy kwalifikacji kotwic.
 - **0.5.2** — poprawka migracyjna czyszczenia starego pola pozostawionego przez 0.5.0.
 
 ## Zasady bezpieczeństwa dalszych prac

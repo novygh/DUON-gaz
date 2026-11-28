@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.2** — poprawka migracyjna dla pola ręcznego odczytu: po aktualizacji ze starszej wersji integracja rozpoznaje także pozostawioną po SMS wartość, która nie miała jeszcze zapisanego `pending_clear_at`, i bezpiecznie ją czyści.
+**0.5.3** — poprawka kwalifikacji kotwic gazomierza do historii kanonicznej na granicy dostępnych statystyk godzinowych Recorder. Nowa kotwica czeka na rzeczywiste pokrycie danych, bez przerywania odświeżania dotychczasowej historii.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.2.md`](RELEASE_NOTES_0.5.2.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.3.md`](RELEASE_NOTES_0.5.3.md).
 
 ## Główne możliwości
 

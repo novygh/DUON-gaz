@@ -131,7 +131,9 @@ async def async_build_canonical_bundle(runtime) -> CanonicalBuild:
         raise CanonicalHistoryError("Brak wystarczającej historii Recorder CO/CWU.")
 
     source_start = source_points[0].timestamp
-    source_end = source_points[-1].timestamp + timedelta(hours=1)
+    # Expanded consumption intervals are built between consecutive sum points.
+    # The last point closes the last interval; it does not open another one.
+    source_end = source_points[-1].timestamp
     anchors = [
         anchor
         for anchor in all_anchors
