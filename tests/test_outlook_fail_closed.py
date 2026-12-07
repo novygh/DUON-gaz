@@ -320,6 +320,35 @@ class TestOutlookFailClosed(unittest.IsolatedAsyncioTestCase):
             runtime.data["processed_messages"], baseline["processed_messages"]
         )
 
+    async def test_message_without_pdf_is_not_silently_marked(self):
+        initial = _initial_data()
+        runtime = FakeRuntime(initial)
+        graph = FakeGraph([_message("nowa", "2030-12-03T10:00:00Z")], {})
+        result = await MODULE.DuonOutlookSynchronizer(runtime, graph, _config()).async_sync(reason="test")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["guard"]["stage"], "attachments")
+        self.assertEqual(runtime.data["processed_messages"], initial["processed_messages"])
+
+    async def test_unknown_tariff_is_retried(self):
+        initial = _initial_data()
+        runtime = FakeRuntime(initial)
+        graph = FakeGraph(
+            [_message("nowa", "2030-12-03T10:00:00Z")],
+            {"nowa": [_attachment("taryfa-nowy-format.pdf", b"plain-info")]},
+        )
+        MODULE._pdf_is_encrypted = lambda _: False
+        MODULE.parse_tariff_notice_pdf = lambda _: None
+        sync = MODULE.DuonOutlookSynchronizer(runtime, graph, _config())
+        for _ in range(2):
+            result = await sync.async_sync(reason="test")
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["tariff_sync"]["status"], "partial")
+            self.assertEqual(runtime.data["tariff_retry_messages"], ["nowa"])
+        graph.messages = []
+        result = await sync.async_sync(reason="test")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(runtime.data["tariff_retry_messages"], ["nowa"])
+
     async def test_pending_publication_is_retried_without_new_messages(self):
         initial = _initial_data()
         initial["canonical_publication"] = {"verified": True}

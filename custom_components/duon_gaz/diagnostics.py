@@ -31,7 +31,10 @@ class DuonDiagnostics:
         self.runtime.async_notify()
         # Timestamps of every retry are diagnostic attributes, not a reason
         # to create a fresh notification. A changed issue or recovery is.
-        signature = tuple((issue["kod"], issue["wskazowka"]) for issue in report["problemy"])
+        signature = (
+            tuple((issue["kod"], issue["wskazowka"]) for issue in report["problemy"]),
+            report["odcisk_pdf_blokady"],
+        ) if report["problemy"] else ()
         if signature == self._signature:
             return
         try:

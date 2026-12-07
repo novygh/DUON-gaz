@@ -263,6 +263,18 @@ class DuonOutlookSynchronizer:
                     error=str(err),
                 )
 
+            if not attachments:
+                return await self._block_import(
+                    reason=reason,
+                    started_at=started_at,
+                    folder_name=folder_name,
+                    folder_display=folder_display,
+                    matched_messages=len(messages),
+                    pdf_count=pdf_count,
+                    ignored_unprotected_pdfs=ignored_unprotected_pdfs,
+                    stage="attachments",
+                    error="Rozpoznana wiadomość nie zawiera żadnego PDF.",
+                )
             messages_to_mark.append(message)
             next_retry_ids.discard(message_id)
             if message_id == replay_id:
@@ -304,9 +316,23 @@ class DuonOutlookSynchronizer:
                     if notice is None:
                         # Pismo z jawną wzmianką o taryfie nie może zostać
                         # potraktowane jako obojętny PDF po zmianie układu.
-                        if "taryf" in attachment.name.casefold():
+                        if "taryf" in attachment.name.casefold() or "taryf" in str(message.get("subject") or "").casefold():
                             tariff_errors.append("Nie rozpoznano formatu pisma taryfowego.")
                             next_retry_ids.add(message_id)
+                        elif "faktur" in attachment.name.casefold():
+                            return await self._block_import(
+                                reason=reason,
+                                started_at=started_at,
+                                folder_name=folder_name,
+                                folder_display=folder_display,
+                                matched_messages=len(messages),
+                                pdf_count=pdf_count,
+                                ignored_unprotected_pdfs=ignored_unprotected_pdfs,
+                                stage="invoice_preflight",
+                                error="Załącznik fakturowy nie jest zaszyfrowany; nieobsługiwany format.",
+                                attachment_name=attachment.name,
+                                attachment_fingerprint=_pdf_fingerprint(attachment.content),
+                            )
                         else:
                             ignored_unprotected_pdfs += 1
                     else:

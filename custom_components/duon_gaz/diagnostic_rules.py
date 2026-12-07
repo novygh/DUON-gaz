@@ -58,6 +58,7 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
     sync = data.get("last_outlook_sync") or {}
     tariff = data.get("tariff_sync") or {}
     publication = data.get("canonical_publication") or {}
+    guard = data.get("invoice_import_guard") or {}
     periods = data.get("billing_periods", [])
     latest = latest_invoice(periods)
     issues = {}
@@ -104,6 +105,11 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
         "koszty_moga_byc_nieaktualne": estimates_uncertain,
         "ostatnia_synchronizacja": sync.get("finished_at"),
         "status_outlook": sync.get("status"),
+        "liczba_pdf_ostatniej_synchronizacji": sync.get("pdf_count"),
+        "liczba_wiadomosci_ostatniej_synchronizacji": sync.get("matched_messages"),
+        "wersja_parsera_faktur": sync.get("parser_version") or guard.get("parser_version"),
+        "etap_blokady_importu": guard.get("stage") if guard.get("status") == "blocked" else None,
+        "odcisk_pdf_blokady": guard.get("fingerprint") if guard.get("status") == "blocked" else None,
         "ostatnia_poprawna_synchronizacja": data.get("last_outlook_success_at"),
         "ostatnia_faktura_od": latest.get("period_start"),
         "ostatnia_faktura_do": latest.get("period_end"),
