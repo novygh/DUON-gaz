@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.3** — poprawka kwalifikacji kotwic gazomierza do historii kanonicznej na granicy dostępnych statystyk godzinowych Recorder. Nowa kotwica czeka na rzeczywiste pokrycie danych, bez przerywania odświeżania dotychczasowej historii.
+**0.5.4** — odporniejszy import Outlook i natychmiastowa korekta kosztów po każdej nowej fakturze, również bez dodania kotwicy fizycznej.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.3.md`](RELEASE_NOTES_0.5.3.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.4.md`](RELEASE_NOTES_0.5.4.md).
 
 ## Główne możliwości
 

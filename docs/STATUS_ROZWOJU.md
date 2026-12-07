@@ -1,11 +1,11 @@
 # Status rozwoju DUON Gaz
 
-Dokument jest technicznym punktem odniesienia dla dalszych prac nad integracją. Opisuje architekturę i decyzje obowiązujące w stabilnym wydaniu **0.5.3**.
+Dokument jest technicznym punktem odniesienia dla dalszych prac nad integracją. Opisuje architekturę i decyzje obowiązujące w wydaniu **0.5.4**.
 
-Aktualny etap: **0.5.3 — stabilna historia kanoniczna gazu, rozdział CO/CWU, koszty fakturowe, audyt współczynnika konwersji, Energy Dashboard, automatyczny Outlook oraz bezpieczne przygotowanie SMS z ręcznym odczytem gazomierza**.
+Aktualny etap: **0.5.4 — stabilna historia kanoniczna gazu, rozdział CO/CWU, koszty fakturowe, audyt współczynnika konwersji, Energy Dashboard, automatyczny Outlook oraz bezpieczne przygotowanie SMS z ręcznym odczytem gazomierza**.
 
 > [!IMPORTANT]
-> Stabilnym punktem bazowym dalszego rozwoju jest `main` w wersji 0.5.3. Starsze PR-y i gałęzie developerskie mają znaczenie wyłącznie historyczne. Dokumentacja wydań pozostaje rozdzielona w plikach `RELEASE_NOTES_*.md`.
+> Punktem bazowym dalszego rozwoju jest `main` w wersji 0.5.4. Starsze PR-y i gałęzie developerskie mają znaczenie wyłącznie historyczne. Dokumentacja wydań pozostaje rozdzielona w plikach `RELEASE_NOTES_*.md`.
 
 ## Niezmienne zasady architektury
 
@@ -73,6 +73,8 @@ offline_access Mail.Read
 ```
 
 Integracja nie używa `client_secret`, `Mail.ReadWrite` ani operacji wysyłania, przenoszenia czy usuwania wiadomości. Nowa paczka faktur przechodzi pełny preflight przed zapisem; błąd jednego nowego zaszyfrowanego dokumentu blokuje częściowy import.
+
+Od 0.5.4 temat konfiguracyjny jest bazą dopasowania: dopuszczane są dodatkowe dopiski po separatorze, z normalizacją białych znaków i wielkości liter. Folder, dokładny nadawca i obecność załączników pozostają warunkami. Import nowej faktury uruchamia odświeżenie kosztów także bez nowej kotwicy; zmiana fingerprintu faktur wymusza pełną przebudowę. Stawki bieżące pozostają ustawieniami użytkownika, niezależnymi od średnich ważonych faktur. Po zmianie taryfy należy najpierw zaimportować fakturę obejmującą okres zmiany, a następnie ustawić nowe stawki w opcjach integracji.
 
 ## Numer licznika — od 0.5.0
 
