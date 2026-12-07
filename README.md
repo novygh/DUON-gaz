@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.5** — automatyczne taryfy z pism Outlook, wycena według dat obowiązywania i precyzyjny zapis ustawień dziesiętnych.
+**0.5.6** — natywne powiadomienia HA, diagnostyka synchronizacji i odzyskiwanie nieukończonej publikacji.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.5.md`](RELEASE_NOTES_0.5.5.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.6.md`](RELEASE_NOTES_0.5.6.md).
 
 ## Główne możliwości
 
@@ -190,3 +190,7 @@ Następnie:
 DUON Gaz korzysta z publicznych interfejsów Home Assistant Recorder. Nie zapisuje bezpośrednio do SQL i nie modyfikuje surowych statystyk źródłowych CO/CWU.
 
 Szczegółowy stan architektury i decyzji projektowych znajduje się w [`docs/STATUS_ROZWOJU.md`](docs/STATUS_ROZWOJU.md).
+
+## Diagnostyka i powiadomienia (0.5.6)
+
+Integracja pokazuje jedno natywne powiadomienie w centrum powiadomień HA przy problemie z Outlook, fakturą, taryfą lub publikacją. Nie wymaga YAML, aplikacji mobilnej ani osobnego watchdoga. Encja **Diagnostyka synchronizacji** zawiera kody problemów, wskazówki i daty ostatniej faktury, synchronizacji oraz publikacji. Powiadomienie jest aktualizowane po zmianie problemu i usuwane po jego rozwiązaniu. Dla wykrytego cyklu trzech pełnych kolejnych miesięcy ostrzega o braku kolejnej faktury po 14 dniach od końca oczekiwanego okresu. To termin kontrolny, nie termin umowny. Ponawianie publikacji korzysta z istniejących zdarzeń Recorder i synchronizacji Outlook; nie dodano cyklicznego pollingu. Szczegóły i ograniczenia: [informacje o wydaniu](RELEASE_NOTES_0.5.6.md).

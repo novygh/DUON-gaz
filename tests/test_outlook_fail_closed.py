@@ -58,6 +58,7 @@ def _install_stubs() -> None:
     canonical_statistics.async_refresh_canonical_tail_statistics = (
         async_refresh_canonical_tail_statistics
     )
+    canonical_statistics.canonical_refresh_required = lambda runtime: bool(runtime.data.get("canonical_refresh_pending"))
     sys.modules[canonical_statistics.__name__] = canonical_statistics
 
     const = ModuleType(f"{PACKAGE}.const")
@@ -318,6 +319,57 @@ class TestOutlookFailClosed(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             runtime.data["processed_messages"], baseline["processed_messages"]
         )
+
+    async def test_message_without_pdf_is_not_silently_marked(self):
+        initial = _initial_data()
+        runtime = FakeRuntime(initial)
+        graph = FakeGraph([_message("nowa", "2030-12-03T10:00:00Z")], {})
+        result = await MODULE.DuonOutlookSynchronizer(runtime, graph, _config()).async_sync(reason="test")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["guard"]["stage"], "attachments")
+        self.assertEqual(runtime.data["processed_messages"], initial["processed_messages"])
+
+    async def test_unknown_tariff_is_retried(self):
+        initial = _initial_data()
+        runtime = FakeRuntime(initial)
+        graph = FakeGraph(
+            [_message("nowa", "2030-12-03T10:00:00Z")],
+            {"nowa": [_attachment("taryfa-nowy-format.pdf", b"plain-info")]},
+        )
+        MODULE._pdf_is_encrypted = lambda _: False
+        MODULE.parse_tariff_notice_pdf = lambda _: None
+        sync = MODULE.DuonOutlookSynchronizer(runtime, graph, _config())
+        for _ in range(2):
+            result = await sync.async_sync(reason="test")
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["tariff_sync"]["status"], "partial")
+            self.assertEqual(runtime.data["tariff_retry_messages"], ["nowa"])
+        graph.messages = []
+        result = await sync.async_sync(reason="test")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(runtime.data["tariff_retry_messages"], ["nowa"])
+
+    async def test_pending_publication_is_retried_without_new_messages(self):
+        initial = _initial_data()
+        initial["canonical_publication"] = {"verified": True}
+        initial["canonical_refresh_pending"] = True
+        runtime = FakeRuntime(initial)
+        graph = FakeGraph([], {})
+        original_refresh = MODULE.async_refresh_canonical_tail_statistics
+        calls = []
+        async def refresh(runtime, **kwargs):
+            calls.append(kwargs["reason"])
+            runtime.data.pop("canonical_refresh_pending", None)
+            return {"status": "verified"}
+        MODULE.async_refresh_canonical_tail_statistics = refresh
+        try:
+            result = await MODULE.DuonOutlookSynchronizer(runtime, graph, _config()).async_sync(reason="startup")
+        finally:
+            MODULE.async_refresh_canonical_tail_statistics = original_refresh
+        self.assertEqual(calls, ["outlook_invoice_sync"])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["imported_invoices"], 0)
+        self.assertNotIn("canonical_refresh_pending", runtime.store.persisted)
 
     async def test_upgrade_replays_latest_invoice_without_duplicate_and_updates_tariff(self):
         initial = _initial_data()

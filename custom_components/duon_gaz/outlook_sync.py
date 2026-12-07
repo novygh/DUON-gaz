@@ -9,8 +9,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .canonical_history import CanonicalHistoryError
-from .canonical_statistics import async_refresh_canonical_tail_statistics
+from .canonical_statistics import async_refresh_canonical_tail_statistics, canonical_refresh_required
 from .const import (
     CONF_METER_NUMBER,
     CONF_OUTLOOK_FOLDER,
@@ -103,6 +102,8 @@ class DuonOutlookSynchronizer:
     async def _save_result(self, result: dict[str, Any]) -> dict[str, Any]:
         """Zapisz wynik synchronizacji i odśwież encje diagnostyczne."""
         self.runtime.data["last_outlook_sync"] = result
+        if result.get("status") == "ok":
+            self.runtime.data["last_outlook_success_at"] = result.get("finished_at")
         await self.runtime.async_save()
         self.runtime.async_notify()
         return result
@@ -262,6 +263,18 @@ class DuonOutlookSynchronizer:
                     error=str(err),
                 )
 
+            if not attachments:
+                return await self._block_import(
+                    reason=reason,
+                    started_at=started_at,
+                    folder_name=folder_name,
+                    folder_display=folder_display,
+                    matched_messages=len(messages),
+                    pdf_count=pdf_count,
+                    ignored_unprotected_pdfs=ignored_unprotected_pdfs,
+                    stage="attachments",
+                    error="Rozpoznana wiadomość nie zawiera żadnego PDF.",
+                )
             messages_to_mark.append(message)
             next_retry_ids.discard(message_id)
             if message_id == replay_id:
@@ -301,7 +314,27 @@ class DuonOutlookSynchronizer:
                         next_retry_ids.add(message_id)
                         continue
                     if notice is None:
-                        ignored_unprotected_pdfs += 1
+                        # Pismo z jawną wzmianką o taryfie nie może zostać
+                        # potraktowane jako obojętny PDF po zmianie układu.
+                        if "taryf" in attachment.name.casefold() or "taryf" in str(message.get("subject") or "").casefold():
+                            tariff_errors.append("Nie rozpoznano formatu pisma taryfowego.")
+                            next_retry_ids.add(message_id)
+                        elif "faktur" in attachment.name.casefold():
+                            return await self._block_import(
+                                reason=reason,
+                                started_at=started_at,
+                                folder_name=folder_name,
+                                folder_display=folder_display,
+                                matched_messages=len(messages),
+                                pdf_count=pdf_count,
+                                ignored_unprotected_pdfs=ignored_unprotected_pdfs,
+                                stage="invoice_preflight",
+                                error="Załącznik fakturowy nie jest zaszyfrowany; nieobsługiwany format.",
+                                attachment_name=attachment.name,
+                                attachment_fingerprint=_pdf_fingerprint(attachment.content),
+                            )
+                        else:
+                            ignored_unprotected_pdfs += 1
                     else:
                         tariff_notices.append(notice)
                     continue
@@ -370,6 +403,8 @@ class DuonOutlookSynchronizer:
                 self.runtime.data, contexts, tariff_notices
             )
             tariff_errors.extend(validation_errors)
+            if next_retry_ids and not tariff_errors:
+                tariff_errors.append("Oczekujące pismo taryfowe nie zostało ponownie odczytane.")
             self.runtime.data["tariff_retry_messages"] = sorted(next_retry_ids)
             if scanned_replay or not replay_id:
                 self.runtime.data["tariff_scan_version"] = _TARIFF_SCAN_VERSION
@@ -380,6 +415,13 @@ class DuonOutlookSynchronizer:
                 "changed": tariff_changed,
                 "errors": tariff_errors,
             }
+            # Utrwal zamiar publikacji razem z fakturą/taryfą, zanim
+            # nastąpi jakikolwiek zapis statystyk. Restart nie zgubi zadania.
+            if (imported or anchors_added or tariff_changed or canonical_refresh_required(self.runtime)) and (
+                (self.runtime.data.get("canonical_publication") or {}).get("verified")
+                or self.runtime.data.get("canonical_refresh_pending")
+            ):
+                self.runtime.data["canonical_refresh_pending"] = True
             self.runtime.data["invoice_import_guard"] = {
                 "status": "ok",
                 "checked_at": dt_util.utcnow().isoformat(),
@@ -432,15 +474,19 @@ class DuonOutlookSynchronizer:
         errors: list[dict[str, str]] = []
         # Nowe rozliczenie zmienia historię kosztów także wtedy, gdy
         # ręczna kotwica ma pierwszeństwo i nie dodano kotwicy fakturowej.
-        if imported or anchors_added or tariff_changed:
+        if imported or anchors_added or tariff_changed or canonical_refresh_required(self.runtime):
             try:
                 canonical_refresh = await async_refresh_canonical_tail_statistics(
                     self.runtime,
                     reason="outlook_invoice_sync",
                 )
-            except (CanonicalHistoryError, ValueError, RuntimeError) as err:
-                canonical_refresh = {"status": "error", "reason": str(err)}
-                errors.append({"stage": "canonical_refresh", "error": str(err)})
+                if canonical_refresh.get("status") != "verified" and self.runtime.data.get("canonical_refresh_pending"):
+                    errors.append({"stage": "canonical_refresh", "error": "Publikacja nadal oczekuje."})
+            except Exception as err:
+                if (self.runtime.data.get("canonical_publication") or {}).get("verified"):
+                    self.runtime.data["canonical_refresh_pending"] = True
+                canonical_refresh = {"status": "error", "reason": type(err).__name__}
+                errors.append({"stage": "canonical_refresh", "error": type(err).__name__})
 
         errors.extend({"stage": "tariff", "error": error} for error in tariff_errors)
         result = {

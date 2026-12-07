@@ -1,11 +1,11 @@
 {
   "domain": "duon_gaz",
   "name": "DUON Gaz",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "documentation": "https://github.com/novygh/DUON-gaz",
   "config_flow": true,
   "single_config_entry": true,
-  "dependencies": ["recorder"],
+  "dependencies": ["recorder", "persistent_notification"],
   "after_dependencies": ["mobile_app"],
   "requirements": ["pypdf==6.18.0"],
   "iot_class": "cloud_polling"
