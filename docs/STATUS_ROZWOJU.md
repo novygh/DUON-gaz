@@ -203,3 +203,9 @@ Potwierdzono między innymi:
 ## Automatyczne taryfy — 0.5.5
 
 Nowa ścieżka rozpoznaje datowane pisma taryfowe, wybiera grupę z faktury i przechowuje harmonogram stawek niezależnie od historycznych średnich ważonych. Stawki prognozowane dobierane są według lokalnej daty godziny; koszt faktury zachowuje kwotę brutto. Pojedyncza stawka na fakturze może potwierdzić wycenę po końcu okresu. Faktura wielostawkowa bez rozstrzygającego pisma pozostawia diagnostykę zamiast zgadywania. Ręczna konfiguracja jest zapasowa, a automatyczny tryb można wyłączyć. Nierozpoznane pisma nie zmieniają stawek.
+
+### Test produkcyjny 0.5.5 — 2026-12-07
+
+**PASS — automatyczny import taryfy i publikacja kosztów na rzeczywistym Home Assistant.** Po restarcie integracja ponownie odczytała ostatnią wiadomość: 2 PDF-y, 1 rozpoznane pismo taryfowe, 1 istniejąca faktura (deduplikacja), 0 nowych faktur i kotwic, 0 błędów. Harmonogram zawierał taryfę z datą obowiązywania i kompletem poprawnych stawek. Automatyczna publikacja `outlook_invoice_sync:cost_configuration_changed` w trybie `settled_plus_provisional` zakończyła się weryfikacją Recorder (25 057 wierszy), przed dodatkowym ręcznym odświeżeniem. Zachowano liczbę faktur, fingerprint kotwic i faktur oraz kalibrację; błędy domknięcia kosztów fakturowych i składników wyniosły 0. Dodatkowe ręczne odświeżenie potwierdziło identyczne koszty.
+
+Nie potwierdzono ponownie formularza ustawień na rzeczywistym HA ani scenariusza przerwania procesu między zapisem taryfy i publikacją. Godzinowy rozkład kosztów z już rozliczonych faktur wielostawkowych nadal jest rekonstrukcją proporcjonalną. Dane identyfikacyjne i dokumenty odbiorcy nie są publikowane.
