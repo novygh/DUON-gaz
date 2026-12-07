@@ -199,3 +199,7 @@ Potwierdzono między innymi:
 - używać publicznych API Home Assistanta,
 - ograniczać restarty Home Assistanta i grupować zmiany,
 - zachować polskie komunikaty, dokumentację i opisy UI.
+
+## Automatyczne taryfy — 0.5.5
+
+Nowa ścieżka rozpoznaje datowane pisma taryfowe, wybiera grupę z faktury i przechowuje harmonogram stawek niezależnie od historycznych średnich ważonych. Stawki prognozowane dobierane są według lokalnej daty godziny; koszt faktury zachowuje kwotę brutto. Pojedyncza stawka na fakturze może potwierdzić wycenę po końcu okresu. Faktura wielostawkowa bez rozstrzygającego pisma pozostawia diagnostykę zamiast zgadywania. Ręczna konfiguracja jest zapasowa, a automatyczny tryb można wyłączyć. Nierozpoznane pisma nie zmieniają stawek.

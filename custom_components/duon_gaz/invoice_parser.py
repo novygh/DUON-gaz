@@ -46,6 +46,8 @@ class DuonInvoice:
     net_total_pln: float
     vat_total_pln: float
     gross_total_pln: float
+    # Dodatkowe dane do prognozowania, nie zastępują stawek ważonych faktury.
+    tariff_context: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Zwróć reprezentację zgodną z JSON i magazynem danych."""
@@ -320,6 +322,28 @@ def parse_invoice_text(text: str) -> DuonInvoice:
             "Energia w opłacie dystrybucyjnej zmiennej nie zgadza się z pozycją gazową."
         )
 
+    groups = re.search(
+        r"Grupa taryfowa\s+obrót\s+((?:EP|ES|EO)-[1-7])\s+Grupa taryfowa\s+dystrybucja\s+(E-[0-7])",
+        text, re.IGNORECASE,
+    )
+    context = {
+        "period_start": _date(period.group(1)).isoformat(),
+        "period_end": _date(period.group(2)).isoformat(),
+        "issue_date": _date(issue.group(1)).isoformat(),
+        "sale_group": groups.group(1).upper() if groups else None,
+        "distribution_group": groups.group(2).upper() if groups else None,
+        "excise": "exempt" if re.search(r"Nabywca\s+zwolniony\s+z\s+obciążenia\s+podatkiem\s+akcyzowym", text, re.I) else None,
+        "vat": _number(totals.group(4)) / 100.0,
+        "rates": {
+            key: sorted({_number(item.group("rate")) for item in rows})
+            for key, rows in (
+                ("gas_rate_net", gas_rows),
+                ("dist_var_rate_net", variable_rows),
+                ("subscription_net", subscription_rows),
+                ("dist_fixed_net", fixed_rows),
+            )
+        },
+    }
     return DuonInvoice(
         invoice_number=invoice_number,
         period_start=_date(period.group(1)),
@@ -340,6 +364,7 @@ def parse_invoice_text(text: str) -> DuonInvoice:
         net_total_pln=_number(totals.group(1)),
         vat_total_pln=_number(totals.group(2)),
         gross_total_pln=_number(totals.group(3)),
+        tariff_context=context,
     )
 
 

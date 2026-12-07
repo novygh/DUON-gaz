@@ -89,6 +89,11 @@ def _install_stubs() -> None:
     invoice_parser.parse_invoice_pdf_bytes = parse_invoice_pdf_bytes
     sys.modules[invoice_parser.__name__] = invoice_parser
 
+    tariff_rules = ModuleType(f"{PACKAGE}.tariff_rules")
+    tariff_rules.parse_tariff_notice_pdf = lambda content: None
+    tariff_rules.update_tariffs = lambda data, contexts, notices: (False, [])
+    sys.modules[tariff_rules.__name__] = tariff_rules
+
 
 _install_stubs()
 SPEC = importlib.util.spec_from_file_location(MODULE_NAME, MODULE_PATH)

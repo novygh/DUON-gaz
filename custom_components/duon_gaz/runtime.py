@@ -21,6 +21,7 @@ from .calibration_rules import (
     migrate_invoice_calibration_flags,
 )
 from .const import (
+    CONF_AUTO_TARIFF,
     CONF_CONVERSION_FACTOR,
     CONF_DHW_ENTITY,
     CONF_DIST_FIXED_NET,
@@ -37,6 +38,7 @@ from .recorder_stats import (
     async_get_recorder_snapshot_at,
 )
 from .storage import DuonGazStore, default_store_data
+from .tariff_rules import RATE_KEYS, effective_tariff, tariff_fingerprint
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -220,24 +222,44 @@ class DuonGazRuntime:
         return float(self.config[CONF_CONVERSION_FACTOR])
 
     @property
+    def tariff_fallback(self) -> dict[str, float]:
+        return {key: float(self.config[key]) for key in RATE_KEYS}
+
+    @property
+    def tariff_schedule(self) -> list[dict]:
+        return self.data.get("tariff_schedule", []) if self.config.get(CONF_AUTO_TARIFF, True) else []
+
+    @property
+    def current_tariff(self) -> dict | None:
+        return effective_tariff(self.tariff_schedule, dt_util.now().date())
+
+    @property
+    def tariff_inputs_fingerprint(self) -> str:
+        return tariff_fingerprint(self.tariff_fallback, self.tariff_schedule)
+
+    def _current_rate(self, key: str) -> float:
+        event = self.current_tariff
+        return float(event["rates"][key] if event else self.config[key])
+
+    @property
     def gas_rate_net(self) -> float:
-        return float(self.config[CONF_GAS_RATE_NET])
+        return self._current_rate(CONF_GAS_RATE_NET)
 
     @property
     def dist_var_rate_net(self) -> float:
-        return float(self.config[CONF_DIST_VAR_RATE_NET])
+        return self._current_rate(CONF_DIST_VAR_RATE_NET)
 
     @property
     def subscription_net(self) -> float:
-        return float(self.config[CONF_SUBSCRIPTION_NET])
+        return self._current_rate(CONF_SUBSCRIPTION_NET)
 
     @property
     def dist_fixed_net(self) -> float:
-        return float(self.config[CONF_DIST_FIXED_NET])
+        return self._current_rate(CONF_DIST_FIXED_NET)
 
     @property
     def vat(self) -> float:
-        return float(self.config[CONF_VAT])
+        return self._current_rate(CONF_VAT)
 
     @property
     def pending_meter_m3(self) -> float | None:

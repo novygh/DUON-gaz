@@ -257,11 +257,12 @@ def _build_costs(runtime, build: CanonicalBuild) -> CanonicalCostResult:
             runtime.data.get("billing_periods", []),
             timezone=dt_util.DEFAULT_TIME_ZONE,
             conversion_factor_kwh_m3=runtime.conversion_factor,
-            gas_rate_net_pln_kwh=runtime.gas_rate_net,
-            distribution_variable_net_pln_kwh=runtime.dist_var_rate_net,
-            subscription_net_pln_month=runtime.subscription_net,
-            distribution_fixed_net_pln_month=runtime.dist_fixed_net,
-            vat_rate=runtime.vat,
+            gas_rate_net_pln_kwh=runtime.tariff_fallback["gas_rate_net"],
+            distribution_variable_net_pln_kwh=runtime.tariff_fallback["dist_var_rate_net"],
+            subscription_net_pln_month=runtime.tariff_fallback["subscription_net"],
+            distribution_fixed_net_pln_month=runtime.tariff_fallback["dist_fixed_net"],
+            vat_rate=runtime.tariff_fallback["vat"],
+            tariff_schedule=runtime.tariff_schedule,
         )
     except CanonicalCostError as err:
         raise CanonicalHistoryError(str(err)) from err
@@ -392,6 +393,8 @@ async def _async_verify_publication(
 
 
 def _cost_configuration_changed(runtime, publication: dict[str, Any]) -> bool:
+    if publication.get("cost_tariff_fingerprint") != runtime.tariff_inputs_fingerprint:
+        return True
     pairs = (
         (publication.get("cost_conversion_factor_kwh_m3"), runtime.conversion_factor),
         (publication.get("cost_gas_rate_net_pln_kwh"), runtime.gas_rate_net),
@@ -535,6 +538,8 @@ def _publication_record(
         "cost_subscription_net_pln_month": runtime.subscription_net,
         "cost_distribution_fixed_net_pln_month": runtime.dist_fixed_net,
         "cost_vat_rate": runtime.vat,
+        "cost_tariff_fingerprint": runtime.tariff_inputs_fingerprint,
+        "cost_active_tariff": runtime.current_tariff,
         "canonical_consumption_m3": round(canonical_consumption_m3, 9),
         "heating_total_m3": round(heating_total_m3, 9),
         "dhw_total_m3": round(dhw_total_m3, 9),

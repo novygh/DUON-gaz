@@ -7,16 +7,17 @@
     "step": {
       "user": {
         "title": "Konfiguracja DUON Gaz",
-        "description": "Wybierz sensory źródłowe CO i CWU oraz podaj parametry rozliczeniowe swojej umowy.",
+        "description": "Wybierz sensory źródłowe CO i CWU oraz podaj parametry rozliczeniowe swojej umowy. Wartości dziesiętne można wpisać z kropką lub przecinkiem. Taryfy z poczty mają pierwszeństwo, jeżeli automatyka jest włączona.",
         "data": {
           "heating_entity": "Źródło CO [kWh]",
           "dhw_entity": "Źródło CWU [kWh]",
           "conversion_factor": "Współczynnik konwersji [kWh/m³]",
-          "gas_rate_net": "Cena gazu netto [PLN/kWh]",
-          "dist_var_rate_net": "Dystrybucja zmienna netto [PLN/kWh]",
-          "subscription_net": "Abonament netto [PLN/miesiąc]",
-          "dist_fixed_net": "Dystrybucja stała netto [PLN/miesiąc]",
-          "vat": "VAT (np. 0.23)"
+          "gas_rate_net": "Ręczna / zapasowa cena gazu netto [PLN/kWh]",
+          "dist_var_rate_net": "Ręczna / zapasowa dystrybucja zmienna netto [PLN/kWh]",
+          "subscription_net": "Ręczny / zapasowy abonament netto [PLN/miesiąc]",
+          "dist_fixed_net": "Ręczna / zapasowa dystrybucja stała netto [PLN/miesiąc]",
+          "vat": "VAT (np. 0.23)",
+          "auto_tariff": "Automatyczne taryfy z Outlook (wyłącz, aby wymusić ręczne stawki)"
         }
       },
       "reconfigure": {
@@ -56,7 +57,8 @@
       "same_entity": "Wybierz dwa różne sensory źródłowe.",
       "required": "Pole jest wymagane.",
       "meter_number_invalid": "Numer licznika powinien zawierać wyłącznie cyfry.",
-      "authorization_pending": "Logowanie Microsoft nie zostało jeszcze zakończone. Zaloguj się kodem pokazanym powyżej i spróbuj ponownie."
+      "authorization_pending": "Logowanie Microsoft nie zostało jeszcze zakończone. Zaloguj się kodem pokazanym powyżej i spróbuj ponownie.",
+      "invalid_decimal": "Podaj poprawną liczbę dziesiętną w dozwolonym zakresie."
     },
     "abort": {
       "single_instance_allowed": "DUON Gaz jest już skonfigurowany.",
@@ -82,21 +84,23 @@
       },
       "settings": {
         "title": "Źródła i parametry DUON Gaz",
-        "description": "Zmień sensory źródłowe lub parametry rozliczeniowe. Dane połączenia Outlook pozostaną zachowane.",
+        "description": "Zmień sensory źródłowe lub parametry rozliczeniowe. Dane połączenia Outlook pozostaną zachowane. Wartości dziesiętne można wpisać z kropką lub przecinkiem. Taryfy z poczty mają pierwszeństwo, jeżeli automatyka jest włączona.",
         "data": {
           "heating_entity": "Źródło CO [kWh]",
           "dhw_entity": "Źródło CWU [kWh]",
           "conversion_factor": "Współczynnik konwersji [kWh/m³]",
-          "gas_rate_net": "Cena gazu netto [PLN/kWh]",
-          "dist_var_rate_net": "Dystrybucja zmienna netto [PLN/kWh]",
-          "subscription_net": "Abonament netto [PLN/miesiąc]",
-          "dist_fixed_net": "Dystrybucja stała netto [PLN/miesiąc]",
-          "vat": "VAT (np. 0.23)"
+          "gas_rate_net": "Ręczna / zapasowa cena gazu netto [PLN/kWh]",
+          "dist_var_rate_net": "Ręczna / zapasowa dystrybucja zmienna netto [PLN/kWh]",
+          "subscription_net": "Ręczny / zapasowy abonament netto [PLN/miesiąc]",
+          "dist_fixed_net": "Ręczna / zapasowa dystrybucja stała netto [PLN/miesiąc]",
+          "vat": "VAT (np. 0.23)",
+          "auto_tariff": "Automatyczne taryfy z Outlook (wyłącz, aby wymusić ręczne stawki)"
         }
       }
     },
     "error": {
-      "same_entity": "Wybierz dwa różne sensory źródłowe."
+      "same_entity": "Wybierz dwa różne sensory źródłowe.",
+      "invalid_decimal": "Podaj poprawną liczbę dziesiętną w dozwolonym zakresie."
     },
     "abort": {
       "missing_client_id": "Outlook nie jest jeszcze skonfigurowany. Użyj opcji Przekonfiguruj, aby połączyć go po raz pierwszy.",

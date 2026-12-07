@@ -181,6 +181,7 @@ def build_canonical_costs(
     subscription_net_pln_month: float,
     distribution_fixed_net_pln_month: float,
     vat_rate: float,
+    tariff_schedule: Iterable[dict[str, Any]] = (),
 ) -> CanonicalCostResult:
     """Build invoice-exact historical costs and a provisional open tail."""
     rows = sorted(list(hours), key=lambda row: row.start)
@@ -327,13 +328,37 @@ def build_canonical_costs(
             )
 
     provisional_start = latest_applied_end or history_end
-    variable_gross_per_m3 = conversion * (gas_rate + dist_var) * (1.0 + vat)
-    fixed_month_gross = (subscription + dist_fixed) * (1.0 + vat)
+    def gross_rates(gas, variable, abonament, fixed_rate, tax):
+        values = (gas, variable, abonament, fixed_rate, tax)
+        if any(not math.isfinite(v) or v < 0 for v in values) or tax > 1:
+            raise CanonicalCostError("Nieprawidłowa taryfa w harmonogramie.")
+        return conversion * (gas + variable) * (1.0 + tax), (abonament + fixed_rate) * (1.0 + tax)
+
+    fallback = gross_rates(gas_rate, dist_var, subscription, dist_fixed, vat)
+    dated_rates = []
+    for event in tariff_schedule:
+        rates = event.get("rates", {})
+        dated_rates.append((
+            _as_date(event.get("effective_from"), "effective_from"),
+            gross_rates(*(_as_float(rates.get(k), k) for k in (
+                "gas_rate_net", "dist_var_rate_net", "subscription_net", "dist_fixed_net", "vat"
+            ))),
+        ))
+    dated_rates.sort(key=lambda item: item[0])
+    if len({day for day, _ in dated_rates}) != len(dated_rates):
+        raise CanonicalCostError("Powtórzona data taryfy.")
     provisional_total = 0.0
+    active_rates = fallback
+    tariff_index = 0
 
     for index, row in enumerate(rows):
         if row.start < provisional_start:
             continue
+        local_day = row.start.astimezone(timezone).date()
+        while tariff_index < len(dated_rates) and dated_rates[tariff_index][0] <= local_day:
+            active_rates = dated_rates[tariff_index][1]
+            tariff_index += 1
+        variable_gross_per_m3, fixed_month_gross = active_rates
         co_cost = max(0.0, float(row.heating_m3)) * variable_gross_per_m3
         dhw_cost = max(0.0, float(row.dhw_m3)) * variable_gross_per_m3
         month_hours = _actual_month_hours(row.start, timezone)

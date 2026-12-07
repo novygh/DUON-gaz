@@ -12,6 +12,7 @@ from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     TextSelector,
@@ -19,6 +20,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_AUTO_TARIFF,
     CONF_CONVERSION_FACTOR,
     CONF_DHW_ENTITY,
     CONF_DIST_FIXED_NET,
@@ -45,6 +47,7 @@ from .microsoft_auth import (
     async_request_device_code,
 )
 from .sms_rules import normalize_meter_number
+from .decimal_settings import normalize_decimal_settings, suggested_settings
 
 
 def _configuration_schema() -> vol.Schema:
@@ -57,22 +60,15 @@ def _configuration_schema() -> vol.Schema:
             vol.Required(CONF_DHW_ENTITY): EntitySelector(
                 EntitySelectorConfig(domain="sensor")
             ),
-            vol.Required(CONF_CONVERSION_FACTOR): vol.All(
-                vol.Coerce(float), vol.Range(min=8.0, max=14.0)
-            ),
-            vol.Required(CONF_GAS_RATE_NET): vol.All(
-                vol.Coerce(float), vol.Range(min=0.0, max=5.0)
-            ),
-            vol.Required(CONF_DIST_VAR_RATE_NET): vol.All(
-                vol.Coerce(float), vol.Range(min=0.0, max=5.0)
-            ),
-            vol.Required(CONF_SUBSCRIPTION_NET): vol.All(
-                vol.Coerce(float), vol.Range(min=0.0, max=500.0)
-            ),
-            vol.Required(CONF_DIST_FIXED_NET): vol.All(
-                vol.Coerce(float), vol.Range(min=0.0, max=500.0)
-            ),
-            vol.Required(CONF_VAT): vol.All(vol.Coerce(float), vol.Range(min=0.0, max=1.0)),
+            # Tekstowe pola dziesiętne eliminują niejawne zaokrąglanie
+            # i problemy z separatorem locale w domyślnych polach liczbowych.
+            vol.Required(CONF_CONVERSION_FACTOR): TextSelector(TextSelectorConfig()),
+            vol.Required(CONF_GAS_RATE_NET): TextSelector(TextSelectorConfig()),
+            vol.Required(CONF_DIST_VAR_RATE_NET): TextSelector(TextSelectorConfig()),
+            vol.Required(CONF_SUBSCRIPTION_NET): TextSelector(TextSelectorConfig()),
+            vol.Required(CONF_DIST_FIXED_NET): TextSelector(TextSelectorConfig()),
+            vol.Required(CONF_VAT): TextSelector(TextSelectorConfig()),
+            vol.Required(CONF_AUTO_TARIFF, default=True): BooleanSelector(),
         }
     )
 
@@ -140,10 +136,11 @@ class DuonGazConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = _configuration_schema()
 
         if user_input is not None:
-            errors = _validate_sources(user_input)
+            normalized, errors = normalize_decimal_settings(user_input)
+            errors.update(_validate_sources(user_input))
             if not errors:
-                return self.async_create_entry(title="DUON Gaz", data=user_input)
-            schema = self.add_suggested_values_to_schema(schema, user_input)
+                return self.async_create_entry(title="DUON Gaz", data=normalized)
+            schema = self.add_suggested_values_to_schema(schema, suggested_settings(user_input))
 
         return self.async_show_form(
             step_id="user",
@@ -354,10 +351,11 @@ class DuonGazOptionsFlow(config_entries.OptionsFlow):
         schema = _configuration_schema()
 
         if user_input is not None:
-            errors = _validate_sources(user_input)
+            normalized, errors = normalize_decimal_settings(user_input)
+            errors.update(_validate_sources(user_input))
             if not errors:
                 updated = dict(self.config_entry.data)
-                updated.update(user_input)
+                updated.update(normalized)
                 self.hass.config_entries.async_update_entry(
                     self.config_entry,
                     data=updated,
@@ -368,7 +366,7 @@ class DuonGazOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data={})
             current.update(user_input)
 
-        schema = self.add_suggested_values_to_schema(schema, current)
+        schema = self.add_suggested_values_to_schema(schema, suggested_settings(current))
         return self.async_show_form(
             step_id="settings",
             data_schema=schema,
