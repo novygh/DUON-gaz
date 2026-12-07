@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.4** — odporniejszy import Outlook i natychmiastowa korekta kosztów po każdej nowej fakturze, również bez dodania kotwicy fizycznej.
+**0.5.5** — automatyczne taryfy z pism Outlook, wycena według dat obowiązywania i precyzyjny zapis ustawień dziesiętnych.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.4.md`](RELEASE_NOTES_0.5.4.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.5.md`](RELEASE_NOTES_0.5.5.md).
 
 ## Główne możliwości
 

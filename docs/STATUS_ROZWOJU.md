@@ -1,11 +1,11 @@
 # Status rozwoju DUON Gaz
 
-Dokument jest technicznym punktem odniesienia dla dalszych prac nad integracją. Opisuje architekturę i decyzje obowiązujące w wydaniu **0.5.4**.
+Dokument jest technicznym punktem odniesienia dla dalszych prac nad integracją. Opisuje architekturę i decyzje obowiązujące w wydaniu **0.5.5**.
 
-Aktualny etap: **0.5.4 — stabilna historia kanoniczna gazu, rozdział CO/CWU, koszty fakturowe, audyt współczynnika konwersji, Energy Dashboard, automatyczny Outlook oraz bezpieczne przygotowanie SMS z ręcznym odczytem gazomierza**.
+Aktualny etap: **0.5.5 — stabilna historia kanoniczna gazu, rozdział CO/CWU, koszty fakturowe, audyt współczynnika konwersji, Energy Dashboard, automatyczny Outlook oraz bezpieczne przygotowanie SMS z ręcznym odczytem gazomierza**.
 
 > [!IMPORTANT]
-> Punktem bazowym dalszego rozwoju jest `main` w wersji 0.5.4. Starsze PR-y i gałęzie developerskie mają znaczenie wyłącznie historyczne. Dokumentacja wydań pozostaje rozdzielona w plikach `RELEASE_NOTES_*.md`.
+> Punktem bazowym dalszego rozwoju jest `main` w wersji 0.5.5. Starsze PR-y i gałęzie developerskie mają znaczenie wyłącznie historyczne. Dokumentacja wydań pozostaje rozdzielona w plikach `RELEASE_NOTES_*.md`.
 
 ## Niezmienne zasady architektury
 
@@ -15,7 +15,7 @@ DUON Gaz rozdziela źródła danych i nie miesza ich ról:
 2. **zaufane odczyty z faktur** — kotwice o niższej precyzji czasu,
 3. **godzinowe skumulowane statystyki CO/CWU z Recorder** — profil zużycia potrzebny do rekonstrukcji,
 4. **dane rozliczeniowe z faktur** — okresy, współczynnik konwersji, stawki, VAT i kwoty brutto,
-5. **bieżąca konfiguracja taryfowa** — wyłącznie do prowizorycznej wyceny okresu po ostatniej zamkniętej fakturze.
+5. **harmonogram potwierdzonych taryf oraz zapasowa konfiguracja ręczna** — wyłącznie do prowizorycznej wyceny okresu po ostatniej zamkniętej fakturze.
 
 Surowe statystyki źródłowe CO/CWU są danymi wejściowymi i **nigdy nie są modyfikowane**. Integracja nie zapisuje bezpośrednio do SQL. Publikacja korzysta z publicznych mechanizmów Home Assistant Recorder.
 
@@ -74,7 +74,7 @@ offline_access Mail.Read
 
 Integracja nie używa `client_secret`, `Mail.ReadWrite` ani operacji wysyłania, przenoszenia czy usuwania wiadomości. Nowa paczka faktur przechodzi pełny preflight przed zapisem; błąd jednego nowego zaszyfrowanego dokumentu blokuje częściowy import.
 
-Od 0.5.4 temat konfiguracyjny jest bazą dopasowania: dopuszczane są dodatkowe dopiski po separatorze, z normalizacją białych znaków i wielkości liter. Folder, dokładny nadawca i obecność załączników pozostają warunkami. Import nowej faktury uruchamia odświeżenie kosztów także bez nowej kotwicy; zmiana fingerprintu faktur wymusza pełną przebudowę. Stawki bieżące pozostają ustawieniami użytkownika, niezależnymi od średnich ważonych faktur. Po zmianie taryfy należy najpierw zaimportować fakturę obejmującą okres zmiany, a następnie ustawić nowe stawki w opcjach integracji.
+Od 0.5.4 temat konfiguracyjny jest bazą dopasowania: dopuszczane są dodatkowe dopiski po separatorze, z normalizacją białych znaków i wielkości liter. Folder, dokładny nadawca i obecność załączników pozostają warunkami. Import nowej faktury uruchamia odświeżenie kosztów także bez nowej kotwicy; zmiana fingerprintu faktur wymusza pełną przebudowę. W 0.5.4 stawki bieżące wymagały konfiguracji ręcznej. Od 0.5.5 obowiązuje niezależny harmonogram taryf z Outlook, z ręcznym trybem zapasowym.
 
 ## Numer licznika — od 0.5.0
 

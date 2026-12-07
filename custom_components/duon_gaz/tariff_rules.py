@@ -160,9 +160,14 @@ def update_tariffs(data: dict, contexts: list[dict], notices: list[dict]) -> tup
             schedule[after] = {"effective_from": after, "source": "invoice_confirmed_after_period",
                                "rates": rates, "sale_group": context.get("sale_group"),
                                "distribution_group": context.get("distribution_group")}
-    elif not active or not all(
-        any(abs(active["rates"][key] - x) < 1e-8 for x in confirmed.get(key, []))
-        for key in RATE_KEYS if key != "vat"
+    elif (
+        not active
+        or active.get("source") != "notice"
+        or not context["period_start"] <= active["effective_from"] <= context["period_end"]
+        or not all(
+            any(abs(active["rates"][key] - x) < 1e-8 for x in confirmed.get(key, []))
+            for key in RATE_KEYS if key != "vat"
+        )
     ):
         errors.append("Faktura z wieloma stawkami wymaga potwierdzonej daty i taryfy z pisma.")
 

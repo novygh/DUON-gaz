@@ -67,6 +67,17 @@ class Tariffs(unittest.TestCase):
         self.assertTrue(errors)
         self.assertEqual(d["tariff_schedule"], [])
 
+    def test_old_rate_matching_one_of_multiple_rows_does_not_confirm_change(self):
+        c = context()
+        rates = {"gas_rate_net": 0.20, "dist_var_rate_net": 0.0854,
+                 "subscription_net": 8.0, "dist_fixed_net": 8.39, "vat": 0.23}
+        event = {"effective_from": "2030-10-01", "source": "notice", "rates": rates}
+        d = {"tariff_schedule": [event]}
+        changed, errors = T.update_tariffs(d, [c], [])
+        self.assertFalse(changed)
+        self.assertTrue(errors)
+        self.assertEqual(d["tariff_schedule"], [event])
+
     def test_mismatch_refused(self):
         d = {}
         n = T.parse_tariff_notice(NOTICE.replace("26,000", "29,000"))
