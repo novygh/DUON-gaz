@@ -83,6 +83,18 @@ class Tariffs(unittest.TestCase):
         self.assertEqual(event["effective_from"], "2030-12-01")
         self.assertEqual(event["source"], "invoice_confirmed_after_period")
 
+    def test_conflicting_notices_remain_blocked_on_subsequent_sync(self):
+        c = context()
+        n = T.parse_tariff_notice(NOTICE)
+        different = T.parse_tariff_notice(NOTICE.replace("26,000", "25,000"))
+        d = {}
+        changed, errors = T.update_tariffs(d, [c], [n, different])
+        self.assertFalse(changed)
+        self.assertTrue(errors)
+        changed, errors = T.update_tariffs(d, [], [])
+        self.assertFalse(changed)
+        self.assertTrue(errors)
+
     def test_future_notice_waits_for_date(self):
         n = T.parse_tariff_notice(NOTICE.replace("18.11.2030", "01.01.2031"))
         c = context()

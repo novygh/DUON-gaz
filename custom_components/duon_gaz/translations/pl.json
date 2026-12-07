@@ -100,7 +100,9 @@
     },
     "error": {
       "same_entity": "Wybierz dwa różne sensory źródłowe.",
-      "invalid_decimal": "Podaj poprawną liczbę dziesiętną w dozwolonym zakresie."
+      "invalid_decimal": "Podaj poprawną liczbę dziesiętną w dozwolonym zakresie.",
+      "save_failed": "Nie udało się potwierdzić zapisu wszystkich wartości. Ustawienia nie zostały potwierdzone.",
+      "reload_failed": "Ustawienia zapisano, ale nie udało się przeładować integracji. Sprawdź dziennik Home Assistant."
     },
     "abort": {
       "missing_client_id": "Outlook nie jest jeszcze skonfigurowany. Użyj opcji Przekonfiguruj, aby połączyć go po raz pierwszy.",

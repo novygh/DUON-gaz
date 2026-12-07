@@ -18,6 +18,8 @@ def parse_tariff_notice(text: str) -> dict[str, Any] | None:
     text = text.replace("\xa0", " ").replace("−", "-")
     title = _NOTICE_TITLE.search(" ".join(text.split()))
     if title is None:
+        if re.search(r"informacja o wprowadzeniu nowej taryfy", " ".join(text.split()), re.I):
+            raise ValueError("Brak rozpoznawalnego numeru lub typu taryfy.")
         return None
     if not re.search(r"DUON\s+Dystrybucja", text, re.I):
         raise ValueError("Pismo taryfowe nie zawiera identyfikacji DUON.")
@@ -106,7 +108,7 @@ def update_tariffs(data: dict, contexts: list[dict], notices: list[dict]) -> tup
         data["tariff_invoice_context"] = context
     pending = {n["effective_from"]: n for n in data.get("tariff_notices", [])}
     errors = []
-    conflicts = set()
+    conflicts = set(data.get("tariff_conflicts", []))
     for notice in notices:
         day = notice["effective_from"]
         if day in pending and pending[day] != notice:
@@ -114,6 +116,9 @@ def update_tariffs(data: dict, contexts: list[dict], notices: list[dict]) -> tup
             errors.append("Sprzeczne pisma taryfowe dla tej samej daty.")
         else:
             pending[day] = notice
+    data["tariff_conflicts"] = sorted(conflicts)
+    if conflicts and not errors:
+        errors.append("Nierozstrzygnięte sprzeczne pisma taryfowe.")
     data["tariff_notices"] = sorted(pending.values(), key=lambda n: n["effective_from"])
     if context is None:
         if pending:
@@ -125,11 +130,16 @@ def update_tariffs(data: dict, contexts: list[dict], notices: list[dict]) -> tup
     for day, notice in sorted(pending.items()):
         if day in conflicts or (day in schedule and schedule[day].get("source") == "notice"):
             continue
-        if day < context["period_start"]:
-            # Stare pismo bez współczesnej faktury nie może cofnąć taryfy.
-            continue
         try:
             rates = select_notice_rates(notice, context)
+            if day < context["period_start"]:
+                # Opóźnione pismo może zostać przyjęte tylko przy zgodnej
+                # jednoznacznej fakturze; nie wolno cofnąć bieżącej ceny.
+                if not all(
+                    context["rates"].get(key) == [rates[key]]
+                    for key in RATE_KEYS if key != "vat"
+                ):
+                    raise ValueError("Brak zgodnej faktury dla historycznego pisma taryfowego.")
         except (ValueError, KeyError) as err:
             errors.append(str(err))
             continue

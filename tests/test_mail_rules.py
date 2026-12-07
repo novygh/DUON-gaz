@@ -30,6 +30,8 @@ class MailRulesTests(unittest.TestCase):
             "DUON  E-FAKTURA   I PISMO",
             "Duon e-faktura – informacja",
             "Duon e-faktura: zawiadomienie",
+            "Informacja o wprowadzeniu nowej taryfy dla paliw gazowych",
+            "DUON - Informacja o wprowadzeniu nowej taryfy",
         ):
             with self.subTest(subject=subject):
                 self.assertTrue(self.matches(subject))

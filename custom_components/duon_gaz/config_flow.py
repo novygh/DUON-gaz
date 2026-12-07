@@ -360,10 +360,12 @@ class DuonGazOptionsFlow(config_entries.OptionsFlow):
                     self.config_entry,
                     data=updated,
                 )
-                self.hass.async_create_task(
-                    self.hass.config_entries.async_reload(self.config_entry.entry_id)
-                )
-                return self.async_create_entry(title="", data={})
+                if any(self.config_entry.data.get(key) != value for key, value in normalized.items()):
+                    errors["base"] = "save_failed"
+                elif not await self.hass.config_entries.async_reload(self.config_entry.entry_id):
+                    errors["base"] = "reload_failed"
+                else:
+                    return self.async_create_entry(title="", data={})
             current.update(user_input)
 
         schema = self.add_suggested_values_to_schema(schema, suggested_settings(current))

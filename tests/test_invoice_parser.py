@@ -135,7 +135,12 @@ class TestParserFakturyDuon(unittest.TestCase):
         self.assertAlmostEqual(invoice.distribution_variable_net_pln_kwh, 0.06789)
 
     def test_faktura_z_dwiema_stawkami_w_okresie(self) -> None:
-        invoice = parse_invoice_text(FAKTURA_DWIE_STAWKI)
+        text = FAKTURA_DWIE_STAWKI + "\nPodstawa naliczania: Grupa taryfowa obrót ES-2    Grupa taryfowa dystrybucja E-2\nNabywca zwolniony z obciążenia podatkiem akcyzowym."
+        invoice = parse_invoice_text(text)
+        self.assertEqual(invoice.tariff_context["sale_group"], "ES-2")
+        self.assertEqual(invoice.tariff_context["distribution_group"], "E-2")
+        self.assertEqual(invoice.tariff_context["excise"], "exempt")
+        self.assertEqual(invoice.tariff_context["rates"]["gas_rate_net"], [0.1, 0.2])
 
         self.assertEqual(invoice.consumption_m3, 20.0)
         self.assertEqual(invoice.billed_energy_kwh, 200.0)
