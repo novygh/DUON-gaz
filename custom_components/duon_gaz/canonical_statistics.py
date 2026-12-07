@@ -416,6 +416,21 @@ def _cost_configuration_changed(runtime, publication: dict[str, Any]) -> bool:
     return False
 
 
+def canonical_refresh_required(runtime) -> bool:
+    """Detect persisted work or changed cost inputs without rebuilding history."""
+    if runtime.data.get("canonical_refresh_pending"):
+        return True
+    publication = runtime.data.get("canonical_publication")
+    if not isinstance(publication, dict) or not publication.get("verified"):
+        return False
+    return (
+        publication.get("billing_period_fingerprint") != billing_period_fingerprint(
+            runtime.data.get("billing_periods", [])
+        )
+        or _cost_configuration_changed(runtime, publication)
+    )
+
+
 def _publication_requires_full_rebuild(
     runtime,
     publication: dict[str, Any],
@@ -631,6 +646,7 @@ async def _async_store_verified_publication(
 
     runtime.data["canonical_preview"] = summary
     runtime.data["canonical_publication"] = publication
+    runtime.data.pop("canonical_refresh_pending", None)
     await runtime.async_save()
     runtime.async_notify()
     return publication
@@ -803,6 +819,8 @@ async def async_refresh_canonical_tail_statistics(
         full_reason = _publication_requires_full_rebuild(
             runtime, previous_publication, build
         )
+        if full_reason is None and runtime.data.get("canonical_refresh_pending"):
+            full_reason = "pending_publication_retry"
         if full_reason is not None:
             return await _async_publish_full_locked(
                 runtime,

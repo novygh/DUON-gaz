@@ -13,8 +13,8 @@ from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.util import dt as dt_util
 
-from .canonical_history import CanonicalHistoryError
 from .canonical_statistics import (
     async_refresh_canonical_tail_statistics,
     forget_publication_lock,
@@ -31,6 +31,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
 )
+from .diagnostics import DuonDiagnostics
 from .graph import DuonGraphAuthError, DuonGraphClient, DuonGraphError
 from .history_import import async_import_history_file
 from .invoice_import import async_import_invoice
@@ -110,6 +111,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
             dict(entry.data),
         )
 
+    diagnostics = DuonDiagnostics(runtime, outlook_configured=synchronizer is not None)
+
+    async def _record_outlook_failure(stage: str, reason: str, err: Exception) -> None:
+        runtime.data["last_outlook_sync"] = {
+            "status": "error", "reason": reason,
+            "finished_at": dt_util.utcnow().isoformat(),
+            "errors": [{"stage": stage, "error": type(err).__name__}],
+        }
+        try:
+            await runtime.async_save()
+        finally:
+            diagnostics.update()
+
+    async def _mark_publication_failure() -> None:
+        if (runtime.data.get("canonical_publication") or {}).get("verified"):
+            runtime.data["canonical_refresh_pending"] = True
+            try:
+                await runtime.async_save()
+            finally:
+                diagnostics.update()
+        else:
+            diagnostics.update()
+
     async def _handle_import_history(call: ServiceCall) -> None:
         try:
             await async_import_history_file(
@@ -146,12 +170,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
         refresh_result = None
         # Koszty zmieniają się również po fakturze bez nowej kotwicy.
         if result.get("status") == "imported":
+            if (runtime.data.get("canonical_publication") or {}).get("verified"):
+                runtime.data["canonical_refresh_pending"] = True
+                await runtime.async_save()
             try:
                 refresh_result = await async_refresh_canonical_tail_statistics(
                     runtime,
                     reason="invoice_import",
                 )
-            except (CanonicalHistoryError, ValueError, RuntimeError) as err:
+            except Exception as err:
+                await _mark_publication_failure()
                 refresh_result = {
                     "status": "error",
                     "reason": str(err),
@@ -168,6 +196,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
         }
         await runtime.async_save()
         runtime.async_notify()
+        diagnostics.update()
 
     async def _handle_refresh_tail(_call: ServiceCall) -> None:
         try:
@@ -175,8 +204,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
                 runtime,
                 reason="manual_service",
             )
-        except (CanonicalHistoryError, ValueError) as err:
+        except Exception as err:
+            await _mark_publication_failure()
             raise HomeAssistantError(str(err)) from err
+        diagnostics.update()
 
     async def _run_outlook_sync(
         *,
@@ -193,17 +224,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
         try:
             result = await synchronizer.async_sync(reason=reason)
         except (DuonMicrosoftReauthRequired, DuonGraphAuthError) as err:
+            await _record_outlook_failure("auth", reason, err)
             entry.async_start_reauth(hass)
-            _LOGGER.warning("Autoryzacja Outlook DUON Gaz wymaga odnowienia: %s", err)
+            _LOGGER.warning("Autoryzacja Outlook DUON Gaz wymaga odnowienia: %s", type(err).__name__)
             if raise_service_error:
                 raise HomeAssistantError(str(err)) from err
             return
         except (DuonMicrosoftAuthError, DuonGraphError, ValueError) as err:
-            _LOGGER.warning("Synchronizacja Outlook DUON Gaz nie powiodła się: %s", err)
+            await _record_outlook_failure("graph", reason, err)
+            _LOGGER.warning("Synchronizacja Outlook DUON Gaz nie powiodła się: %s", type(err).__name__)
             if raise_service_error:
                 raise HomeAssistantError(str(err)) from err
             return
+        except Exception as err:
+            await _record_outlook_failure("unexpected", reason, err)
+            _LOGGER.error("Nieoczekiwany błąd synchronizacji DUON Gaz: %s", type(err).__name__)
+            if raise_service_error:
+                raise HomeAssistantError("Nieoczekiwany błąd synchronizacji DUON Gaz.") from err
+            return
 
+        diagnostics.update()
         if result.get("status") != "ok":
             _LOGGER.warning(
                 "Synchronizacja Outlook DUON Gaz zakończyła się częściowo: %s",
@@ -219,13 +259,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
                 runtime,
                 reason="recorder_hourly_statistics_generated",
             )
-        except (CanonicalHistoryError, ValueError, RuntimeError) as err:
+        except Exception as err:
+            await _mark_publication_failure()
             _LOGGER.warning(
                 "Automatyczne odświeżenie bieżącego ogona DUON Gaz nie powiodło się: %s",
-                err,
+                type(err).__name__,
             )
             return
 
+        diagnostics.update()
         if result.get("status") == "skipped":
             _LOGGER.debug(
                 "Automatyczne odświeżenie bieżącego ogona DUON Gaz pominięto: %s",
@@ -295,6 +337,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
         )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    diagnostics.update()
     return True
 
 

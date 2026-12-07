@@ -173,6 +173,7 @@ class DuonGazRuntime:
     data: dict[str, Any] = field(default_factory=dict)
     current_snapshot: RecorderSnapshot | None = field(default=None, init=False)
     snapshot_error: str | None = field(default=None, init=False)
+    diagnostic_report: dict[str, Any] = field(default_factory=dict, init=False)
     _refresh_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
     def __post_init__(self) -> None:

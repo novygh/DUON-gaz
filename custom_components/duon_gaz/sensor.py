@@ -7,7 +7,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfEnergy, UnitOfVolume
+from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfVolume
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -88,6 +88,7 @@ async def async_setup_entry(
             DuonHeatingCalibrationSensor(runtime),
             DuonDhwCalibrationSensor(runtime),
             DuonStatusSensor(runtime),
+            DuonDiagnosticsSensor(runtime),
         ]
     )
 
@@ -591,3 +592,17 @@ class DuonStatusSensor(DuonBaseSensor):
                 }
             )
         return attributes
+
+class DuonDiagnosticsSensor(DuonBaseSensor):
+    _attr_name = "Diagnostyka synchronizacji"
+    _attr_unique_id = "duon_gaz_sync_diagnostics"
+    _attr_icon = "mdi:clipboard-pulse-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self):
+        return self.runtime.diagnostic_report.get("status", "Oczekiwanie")
+
+    @property
+    def extra_state_attributes(self):
+        return {key: value for key, value in self.runtime.diagnostic_report.items() if key != "status"}
