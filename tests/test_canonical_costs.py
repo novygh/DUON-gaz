@@ -267,6 +267,22 @@ class CanonicalCostTests(unittest.TestCase):
             places=6,
         )
 
+    def test_dated_tariff_changes_only_provisional_hours(self):
+        start = datetime(2030, 11, 17, tzinfo=UTC)
+        rows = _hours(start, 72)
+        rates = {"gas_rate_net": 0.26, "dist_var_rate_net": 0.07,
+                 "subscription_net": 8.0, "dist_fixed_net": 7.0, "vat": 0.23}
+        result = build_canonical_costs(
+            rows, [_invoice("OLD", "2030-11-17", "2030-11-17")],
+            timezone=UTC, conversion_factor_kwh_m3=11.0,
+            gas_rate_net_pln_kwh=0.20, distribution_variable_net_pln_kwh=0.08,
+            subscription_net_pln_month=8.0, distribution_fixed_net_pln_month=8.0, vat_rate=0.23,
+            tariff_schedule=[{"effective_from": "2030-11-19", "rates": rates}],
+        )
+        self.assertAlmostEqual(sum(row.total_pln for row in result.hours[:24]), 123.0, places=6)
+        self.assertAlmostEqual(result.hours[24].heating_pln, 11 * 0.28 * 1.23, places=6)
+        self.assertAlmostEqual(result.hours[48].heating_pln, 11 * 0.33 * 1.23, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

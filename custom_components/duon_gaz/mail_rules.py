@@ -37,6 +37,8 @@ def is_matching_invoice_message(
     actual_subject = _normalize(message.get("subject"))
     if actual_subject == wanted_subject:
         return True
+    if actual_subject.startswith(("informacja o wprowadzeniu nowej taryfy", "duon - informacja o wprowadzeniu nowej taryfy")):
+        return True
     if not actual_subject.startswith(wanted_subject):
         return False
     suffix = actual_subject[len(wanted_subject):]

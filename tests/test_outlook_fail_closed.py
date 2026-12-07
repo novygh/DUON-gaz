@@ -89,6 +89,15 @@ def _install_stubs() -> None:
     invoice_parser.parse_invoice_pdf_bytes = parse_invoice_pdf_bytes
     sys.modules[invoice_parser.__name__] = invoice_parser
 
+    spec = importlib.util.spec_from_file_location(
+        f"{PACKAGE}.tariff_rules", MODULE_PATH.with_name("tariff_rules.py")
+    )
+    assert spec is not None and spec.loader is not None
+    tariff_rules = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = tariff_rules
+    spec.loader.exec_module(tariff_rules)
+    tariff_rules.parse_tariff_notice_pdf = lambda content: None
+
 
 _install_stubs()
 SPEC = importlib.util.spec_from_file_location(MODULE_NAME, MODULE_PATH)
@@ -182,11 +191,13 @@ class TestOutlookFailClosed(unittest.IsolatedAsyncioTestCase):
         self.original_probe = MODULE._pdf_is_encrypted
         self.original_parser = MODULE.parse_invoice_pdf_bytes
         self.original_import = MODULE.async_import_invoice
+        self.original_notice = MODULE.parse_tariff_notice_pdf
 
     def tearDown(self) -> None:
         MODULE._pdf_is_encrypted = self.original_probe
         MODULE.parse_invoice_pdf_bytes = self.original_parser
         MODULE.async_import_invoice = self.original_import
+        MODULE.parse_tariff_notice_pdf = self.original_notice
 
     async def test_niezabezpieczony_pdf_jest_ignorowany(self) -> None:
         runtime = FakeRuntime(_initial_data())
@@ -307,6 +318,55 @@ class TestOutlookFailClosed(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             runtime.data["processed_messages"], baseline["processed_messages"]
         )
+
+    async def test_upgrade_replays_latest_invoice_without_duplicate_and_updates_tariff(self):
+        initial = _initial_data()
+        initial["billing_periods"][0].update(
+            {"period_end": "2030-11-30", "source_message_id": "stara"}
+        )
+        runtime = FakeRuntime(initial)
+        graph = FakeGraph(
+            [_message("stara", "2030-12-03T10:00:00Z")],
+            {"stara": [_attachment("faktura.pdf", b"enc-good"), _attachment("pismo.pdf", b"plain-info")]},
+        )
+        context = {
+            "period_start": "2030-11-01", "period_end": "2030-11-30",
+            "issue_date": "2030-12-03", "sale_group": "ES-2",
+            "distribution_group": "E-2", "excise": "exempt", "vat": 0.23,
+            "rates": {"gas_rate_net": [0.20, 0.26], "dist_var_rate_net": [0.08, 0.07],
+                      "subscription_net": [8.0], "dist_fixed_net": [7.0, 8.0]},
+        }
+        notice = {
+            "number": "99", "effective_from": "2030-11-18",
+            "sale": {"ES-2": {"exempt": 0.26, "heating": 0.27, "subscription_net": 8.0}},
+            "distribution": {"E-2": {"dist_fixed_net": 7.0, "dist_var_rate_net": 0.07}},
+        }
+        MODULE._pdf_is_encrypted = lambda content: content.startswith(b"enc-")
+        MODULE.parse_invoice_pdf_bytes = lambda *_: SimpleNamespace(
+            invoice_number="BAZOWA", tariff_context=context
+        )
+        MODULE.parse_tariff_notice_pdf = lambda _: notice
+
+        async def fake_import(*_args, **_kwargs):
+            return {"status": "duplicate", "anchor_added": False}
+        MODULE.async_import_invoice = fake_import
+
+        sync = MODULE.DuonOutlookSynchronizer(runtime, graph, _config())
+        result = await sync.async_sync(reason="startup")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["imported_invoices"], 0)
+        self.assertEqual(result["duplicate_invoices"], 1)
+        self.assertEqual(result["anchors_added"], 0)
+        self.assertEqual(result["canonical_refresh"], {"status": "ok"})
+        self.assertEqual(runtime.data["billing_periods"], initial["billing_periods"])
+        self.assertEqual(runtime.data["processed_messages"], initial["processed_messages"])
+        self.assertEqual(runtime.data["tariff_schedule"][0]["effective_from"], "2030-11-18")
+        self.assertEqual(runtime.data["tariff_schedule"][0]["rates"]["gas_rate_net"], 0.26)
+        self.assertEqual(runtime.store.persisted["tariff_schedule"], runtime.data["tariff_schedule"])
+        result = await sync.async_sync(reason="daily_schedule")
+        self.assertEqual(result["pdf_count"], 0)
+        self.assertEqual(result["duplicate_invoices"], 0)
+        self.assertFalse(result["tariff_sync"]["changed"])
 
 
 if __name__ == "__main__":

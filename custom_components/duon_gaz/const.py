@@ -12,6 +12,7 @@ CONF_DIST_VAR_RATE_NET = "dist_var_rate_net"
 CONF_SUBSCRIPTION_NET = "subscription_net"
 CONF_DIST_FIXED_NET = "dist_fixed_net"
 CONF_VAT = "vat"
+CONF_AUTO_TARIFF = "auto_tariff"
 
 CONF_OUTLOOK_FOLDER = "outlook_folder"
 CONF_OUTLOOK_SENDER = "outlook_sender"

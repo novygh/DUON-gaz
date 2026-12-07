@@ -195,6 +195,9 @@ class DuonCostSensor(DuonBaseSensor):
         return {
             "status": "szacowany",
             "cena_gazu_netto_pln_kwh": self.runtime.gas_rate_net,
+            "automatyczna_taryfa": self.runtime.config.get("auto_tariff", True),
+            "aktywna_taryfa": self.runtime.current_tariff,
+            "synchronizacja_taryf": self.runtime.data.get("tariff_sync"),
             "dystrybucja_zmienna_netto_pln_kwh": self.runtime.dist_var_rate_net,
             "abonament_netto_pln_miesiac": self.runtime.subscription_net,
             "dystrybucja_stala_netto_pln_miesiac": self.runtime.dist_fixed_net,

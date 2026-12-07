@@ -20,6 +20,9 @@ from .const import (
 from .graph import DuonGraphClient, DuonGraphError
 from .invoice_import import async_import_invoice
 from .invoice_parser import DuonInvoiceParseError, parse_invoice_pdf_bytes
+from .tariff_rules import parse_tariff_notice_pdf, update_tariffs
+
+_TARIFF_SCAN_VERSION = 1
 
 # Zwiększamy przy świadomej zmianie reguł rozpoznawania układu faktury.
 _INVOICE_PARSER_VERSION = 3
@@ -44,8 +47,8 @@ def _pdf_is_encrypted(content: bytes) -> bool:
     """Sprawdź, czy PDF wymaga odszyfrowania przed odczytem.
 
     Faktury DUON są chronione numerem licznika używanym jako hasło PDF.
-    Niezabezpieczone PDF-y dołączane do wiadomości (np. informacje taryfowe)
-    nie są fakturami i mają być ignorowane przez automatyczny importer.
+    Niezabezpieczone PDF-y nie są fakturami; oddzielna ścieżka rozpoznaje
+    wyłącznie pisma taryfowe.
     """
     try:
         from pypdf import PdfReader
@@ -208,11 +211,27 @@ class DuonOutlookSynchronizer:
         )
         processed_items = self.runtime.data.setdefault("processed_messages", [])
         processed_ids = _processed_message_ids(processed_items)
+        # Po aktualizacji odczytaj jeszcze raz wiadomość z najnowszą
+        # istniejącą fakturą. Nie kasuj deduplikacji ani nie importuj jej
+        # ponownie. To odzyskuje pismo pominięte przez starszą wersję.
+        replay_id = None
+        if self.runtime.data.get("tariff_scan_version") != _TARIFF_SCAN_VERSION:
+            latest = max(
+                self.runtime.data.get("billing_periods", []),
+                key=lambda item: str(item.get("period_end") or ""),
+                default={},
+            )
+            replay_id = latest.get("source_message_id")
+        retry_ids = set(self.runtime.data.get("tariff_retry_messages", []))
         pending_messages = [
             message
             for message in messages
             if str(message.get("id") or "")
-            and str(message.get("id") or "") not in processed_ids
+            and (
+                str(message.get("id") or "") not in processed_ids
+                or str(message.get("id") or "") == replay_id
+                or str(message.get("id") or "") in retry_ids
+            )
         ]
 
         # Faza 1: preflight. Pobieramy i parsujemy CAŁĄ nową paczkę bez
@@ -222,7 +241,10 @@ class DuonOutlookSynchronizer:
         messages_to_mark: list[dict[str, Any]] = []
         pdf_count = 0
         ignored_unprotected_pdfs = 0
-
+        tariff_notices = []
+        tariff_errors = []
+        next_retry_ids = set(retry_ids)
+        scanned_replay = False
         for message in pending_messages:
             message_id = str(message.get("id") or "")
             try:
@@ -241,6 +263,9 @@ class DuonOutlookSynchronizer:
                 )
 
             messages_to_mark.append(message)
+            next_retry_ids.discard(message_id)
+            if message_id == replay_id:
+                scanned_replay = True
 
             for attachment in attachments:
                 pdf_count += 1
@@ -265,7 +290,20 @@ class DuonOutlookSynchronizer:
                     )
 
                 if not is_encrypted:
-                    ignored_unprotected_pdfs += 1
+                    try:
+                        notice = await self.runtime.hass.async_add_executor_job(
+                            parse_tariff_notice_pdf, attachment.content
+                        )
+                    except Exception as err:
+                        # Nieznane pismo nie może zmienić stawek. Zachowaj
+                        # diagnostykę i możliwość ponownego odczytu.
+                        tariff_errors.append("Nie udało się odczytać pisma taryfowego: " + type(err).__name__)
+                        next_retry_ids.add(message_id)
+                        continue
+                    if notice is None:
+                        ignored_unprotected_pdfs += 1
+                    else:
+                        tariff_notices.append(notice)
                     continue
 
                 try:
@@ -323,6 +361,25 @@ class DuonOutlookSynchronizer:
                     processed_items.append(_message_audit_record(message))
                     processed_ids.add(message_id)
 
+            # Taryfy i faktury zostają zapisane w tym samym atomowym Store.
+            contexts = [
+                invoice.tariff_context for _, _, invoice in staged
+                if getattr(invoice, "tariff_context", None)
+            ]
+            tariff_changed, validation_errors = update_tariffs(
+                self.runtime.data, contexts, tariff_notices
+            )
+            tariff_errors.extend(validation_errors)
+            self.runtime.data["tariff_retry_messages"] = sorted(next_retry_ids)
+            if scanned_replay or not replay_id:
+                self.runtime.data["tariff_scan_version"] = _TARIFF_SCAN_VERSION
+            self.runtime.data["tariff_sync"] = {
+                "status": "partial" if tariff_errors else "ok",
+                "recognized_notices": len(tariff_notices),
+                "schedule_count": len(self.runtime.data.get("tariff_schedule", [])),
+                "changed": tariff_changed,
+                "errors": tariff_errors,
+            }
             self.runtime.data["invoice_import_guard"] = {
                 "status": "ok",
                 "checked_at": dt_util.utcnow().isoformat(),
@@ -375,7 +432,7 @@ class DuonOutlookSynchronizer:
         errors: list[dict[str, str]] = []
         # Nowe rozliczenie zmienia historię kosztów także wtedy, gdy
         # ręczna kotwica ma pierwszeństwo i nie dodano kotwicy fakturowej.
-        if imported or anchors_added:
+        if imported or anchors_added or tariff_changed:
             try:
                 canonical_refresh = await async_refresh_canonical_tail_statistics(
                     self.runtime,
@@ -385,6 +442,7 @@ class DuonOutlookSynchronizer:
                 canonical_refresh = {"status": "error", "reason": str(err)}
                 errors.append({"stage": "canonical_refresh", "error": str(err)})
 
+        errors.extend({"stage": "tariff", "error": error} for error in tariff_errors)
         result = {
             "status": "ok" if not errors else "partial",
             "reason": reason,
@@ -401,6 +459,7 @@ class DuonOutlookSynchronizer:
             "parser_version": _INVOICE_PARSER_VERSION,
             "guard": self.runtime.data.get("invoice_import_guard"),
             "canonical_refresh": canonical_refresh,
+            "tariff_sync": self.runtime.data.get("tariff_sync"),
             "errors": errors,
         }
         return await self._save_result(result)

@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.4** — odporniejszy import Outlook i natychmiastowa korekta kosztów po każdej nowej fakturze, również bez dodania kotwicy fizycznej.
+**0.5.5** — automatyczne taryfy z pism Outlook, wycena według dat obowiązywania i precyzyjny zapis ustawień dziesiętnych.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.4.md`](RELEASE_NOTES_0.5.4.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.5.md`](RELEASE_NOTES_0.5.5.md).
 
 ## Główne możliwości
 
@@ -131,11 +131,11 @@ duon_gaz.sync_outlook
 
 Temat wiadomości jest dopasowywany bez rozróżniania wielkości liter, z normalizacją białych znaków. Akceptowany jest skonfigurowany temat lub jego wariant z dopiskiem oddzielonym spacją albo znakiem interpunkcyjnym (np. `Duon e-faktura i pismo`). Nadawca i folder nadal muszą być zgodne z konfiguracją.
 
-Niezabezpieczone PDF-y informacyjne są ignorowane. Nierozpoznany zaszyfrowany PDF blokuje całą nową paczkę przed częściowym zapisem. Nowa faktura uruchamia przeliczenie historii kosztów również wtedy, gdy nie wnosi nowej kotwicy fizycznej.
+Niezabezpieczone PDF-y informacyjne są sprawdzane pod kątem obsługiwanego pisma taryfowego; pozostałe są ignorowane. Nierozpoznany zaszyfrowany PDF blokuje całą nową paczkę przed częściowym zapisem. Nowa faktura uruchamia przeliczenie historii kosztów również wtedy, gdy nie wnosi nowej kotwicy fizycznej.
 
 ### Zmiana taryfy
 
-Aktualne stawki netto należy ustawić w opcjach integracji **Ustawienia** na podstawie obowiązującej taryfy. Średnie ważone stawki faktur obejmujących zmianę taryfy są danymi historycznymi, a nie stawkami do prognozowania. Nie są automatycznie kopiowane do konfiguracji. Zmiana parametrów kosztowych powoduje pełne przeliczenie przy następnym odświeżeniu historii, z zachowaniem rozliczonych kwot brutto faktur. Najpierw należy zaimportować fakturę obejmującą okres zmiany taryfy, aby nie wyceniać całego nierozliczonego okresu według nowej stawki.
+Od 0.5.5 integracja rozpoznaje pisma taryfowe DUON z datą obowiązywania i tabelami stawek. Grupę sprzedaży, dystrybucji i status akcyzy ustala z faktury, a stawki porównuje z pozycjami faktury, jeśli obejmuje ona zmianę. Jednolita faktura może potwierdzić stawki do prognozowania od zakończenia okresu; nie jest to data prawna zmiany. Faktura mieszana bez wiarygodnego pisma nie powoduje automatycznego wyboru stawki. Harmonogram dotyczy prowizorycznych kosztów, rozliczone kwoty brutto pozostają nienaruszone. Ręczne stawki są zapasowe; wyłączenie automatyki w ustawieniach pozwala stosować ręczne ceny. Pola akceptują kropkę lub przecinek. Przy aktualizacji z poprzedniej wersji najnowsza wiadomość fakturowa zostanie odczytana ponownie bez duplikacji faktury.
 
 ## Priorytet źródeł danych
 
