@@ -217,6 +217,9 @@ class TestOutlookFailClosed(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["ignored_unprotected_pdfs"], 1)
         self.assertEqual(result["imported_invoices"], 1)
+        self.assertEqual(result["anchors_added"], 0)
+        self.assertEqual(result["canonical_refresh"], {"status": "ok"})
+        self.assertEqual(runtime.snapshot_refreshes, 0)
         self.assertIn(
             "NOWA",
             {item["invoice_number"] for item in runtime.data["processed_invoices"]},

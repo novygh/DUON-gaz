@@ -235,6 +235,38 @@ class CanonicalCostTests(unittest.TestCase):
             billing_period_fingerprint([b]),
         )
 
+    def test_new_invoice_replaces_estimate_and_new_tariff_keeps_prior_costs(self) -> None:
+        start = datetime(2030, 10, 31, 0, tzinfo=UTC)
+        rows = _hours(start, 72)
+        old_invoice = _invoice("OLD", "2030-10-31", "2030-10-31")
+        new_invoice = _invoice("NEW", "2030-11-01", "2030-11-01", gross=147.60)
+
+        def build(periods, gas, distribution, fixed):
+            return build_canonical_costs(
+                rows, periods, timezone=UTC,
+                conversion_factor_kwh_m3=11.0,
+                gas_rate_net_pln_kwh=gas,
+                distribution_variable_net_pln_kwh=distribution,
+                subscription_net_pln_month=8.0,
+                distribution_fixed_net_pln_month=fixed,
+                vat_rate=0.23,
+            )
+
+        before = build([old_invoice], 0.20, 0.08, 8.0)
+        after = build([old_invoice, new_invoice], 0.25, 0.07, 7.0)
+        self.assertEqual(after.applied_invoice_count, 2)
+        self.assertAlmostEqual(after.invoiced_gross_pln, 270.60, places=6)
+        self.assertAlmostEqual(after.invoiced_closure_error_pln, 0.0, places=6)
+        self.assertEqual(before.hours[:24], after.hours[:24])
+        self.assertTrue(all(row.invoiced for row in after.hours[24:48]))
+        self.assertAlmostEqual(sum(row.total_pln for row in after.hours[24:48]), 147.60, places=6)
+        self.assertFalse(any(row.invoiced for row in after.hours[48:]))
+        self.assertAlmostEqual(
+            after.provisional_pln,
+            24 * 1.5 * 11.0 * (0.25 + 0.07) * 1.23 + (8.0 + 7.0) * 1.23 / 30,
+            places=6,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

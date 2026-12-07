@@ -144,7 +144,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
             raise HomeAssistantError(str(err)) from err
 
         refresh_result = None
-        if result.get("status") == "imported" and result.get("anchor_added", False):
+        # Koszty zmieniają się również po fakturze bez nowej kotwicy.
+        if result.get("status") == "imported":
             try:
                 refresh_result = await async_refresh_canonical_tail_statistics(
                     runtime,
