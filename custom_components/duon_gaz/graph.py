@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .microsoft_auth import MicrosoftTokenSession
+from .mail_rules import is_matching_invoice_message
 
 _GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
 _MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
@@ -183,23 +184,11 @@ class DuonGraphClient:
             max_items=max_messages,
         )
 
-        wanted_sender = sender.strip().casefold()
-        wanted_subject = subject.strip().casefold()
-        matched: list[dict[str, Any]] = []
-
-        for message in messages:
-            if not bool(message.get("hasAttachments")):
-                continue
-            message_subject = str(message.get("subject") or "").strip().casefold()
-            sender_obj = message.get("from")
-            address = ""
-            if isinstance(sender_obj, dict):
-                email_obj = sender_obj.get("emailAddress")
-                if isinstance(email_obj, dict):
-                    address = str(email_obj.get("address") or "").strip().casefold()
-            if message_subject != wanted_subject or address != wanted_sender:
-                continue
-            matched.append(message)
+        matched = [
+            message
+            for message in messages
+            if is_matching_invoice_message(message, sender=sender, subject=subject)
+        ]
 
         matched.sort(key=lambda item: str(item.get("receivedDateTime") or ""))
         return matched

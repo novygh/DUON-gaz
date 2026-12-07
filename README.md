@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.3** — poprawka kwalifikacji kotwic gazomierza do historii kanonicznej na granicy dostępnych statystyk godzinowych Recorder. Nowa kotwica czeka na rzeczywiste pokrycie danych, bez przerywania odświeżania dotychczasowej historii.
+**0.5.4** — odporniejszy import Outlook i natychmiastowa korekta kosztów po każdej nowej fakturze, również bez dodania kotwicy fizycznej.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.3.md`](RELEASE_NOTES_0.5.3.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.4.md`](RELEASE_NOTES_0.5.4.md).
 
 ## Główne możliwości
 
@@ -129,7 +129,13 @@ Ręczna synchronizacja:
 duon_gaz.sync_outlook
 ```
 
-Niezabezpieczone PDF-y informacyjne są ignorowane. Nierozpoznany zaszyfrowany PDF blokuje całą nową paczkę przed częściowym zapisem.
+Temat wiadomości jest dopasowywany bez rozróżniania wielkości liter, z normalizacją białych znaków. Akceptowany jest skonfigurowany temat lub jego wariant z dopiskiem oddzielonym spacją albo znakiem interpunkcyjnym (np. `Duon e-faktura i pismo`). Nadawca i folder nadal muszą być zgodne z konfiguracją.
+
+Niezabezpieczone PDF-y informacyjne są ignorowane. Nierozpoznany zaszyfrowany PDF blokuje całą nową paczkę przed częściowym zapisem. Nowa faktura uruchamia przeliczenie historii kosztów również wtedy, gdy nie wnosi nowej kotwicy fizycznej.
+
+### Zmiana taryfy
+
+Aktualne stawki netto należy ustawić w opcjach integracji **Ustawienia** na podstawie obowiązującej taryfy. Średnie ważone stawki faktur obejmujących zmianę taryfy są danymi historycznymi, a nie stawkami do prognozowania. Nie są automatycznie kopiowane do konfiguracji. Zmiana parametrów kosztowych powoduje pełne przeliczenie przy następnym odświeżeniu historii, z zachowaniem rozliczonych kwot brutto faktur. Najpierw należy zaimportować fakturę obejmującą okres zmiany taryfy, aby nie wyceniać całego nierozliczonego okresu według nowej stawki.
 
 ## Priorytet źródeł danych
 

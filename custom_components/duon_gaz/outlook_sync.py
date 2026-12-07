@@ -373,7 +373,9 @@ class DuonOutlookSynchronizer:
 
         canonical_refresh = None
         errors: list[dict[str, str]] = []
-        if anchors_added:
+        # Nowe rozliczenie zmienia historię kosztów także wtedy, gdy
+        # ręczna kotwica ma pierwszeństwo i nie dodano kotwicy fakturowej.
+        if imported or anchors_added:
             try:
                 canonical_refresh = await async_refresh_canonical_tail_statistics(
                     self.runtime,
