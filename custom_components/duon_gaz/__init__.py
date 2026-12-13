@@ -1,6 +1,7 @@
 """Integracja DUON Gaz."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import TypeAlias
@@ -42,6 +43,7 @@ from .microsoft_auth import (
     MicrosoftTokenSession,
 )
 from .outlook_sync import DuonOutlookSynchronizer
+from .outlook_retry import next_retry, retry_due
 from .runtime import DuonGazRuntime
 
 _LOGGER = logging.getLogger(__name__)
@@ -114,10 +116,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
     diagnostics = DuonDiagnostics(runtime, outlook_configured=synchronizer is not None)
 
     async def _record_outlook_failure(stage: str, reason: str, err: Exception) -> None:
+        detail = {"stage": stage, "error": type(err).__name__}
+        # Only locally generated codes and HTTP status; never raw OAuth/Graph bodies.
+        if isinstance(err, (DuonMicrosoftAuthError, DuonGraphError)):
+            detail["code"] = getattr(err, "diagnostic_code", "unknown")
+            status = getattr(err, "http_status", None)
+            if status is not None:
+                detail["http_status"] = status
         runtime.data["last_outlook_sync"] = {
             "status": "error", "reason": reason,
             "finished_at": dt_util.utcnow().isoformat(),
-            "errors": [{"stage": stage, "error": type(err).__name__}],
+            "errors": [detail],
         }
         try:
             await runtime.async_save()
@@ -209,7 +218,57 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
             raise HomeAssistantError(str(err)) from err
         diagnostics.update()
 
+    outlook_lock = asyncio.Lock()
+    retry_cancel = None
+    retry_generation = 0
+    outlook_closed = False
+
+    def _cancel_retry() -> None:
+        nonlocal retry_cancel, retry_generation
+        retry_generation += 1
+        if retry_cancel is not None:
+            retry_cancel()
+            retry_cancel = None
+
+    def _close_outlook() -> None:
+        nonlocal outlook_closed
+        outlook_closed = True
+        _cancel_retry()
+
+    runtime.listeners.append(_close_outlook)
+
+    def _schedule_retry() -> None:
+        nonlocal retry_cancel
+        _cancel_retry()
+        due = retry_due(runtime.data.get("outlook_retry"))
+        if outlook_closed or due is None:
+            return
+        generation = retry_generation
+
+        async def _retry_callback(_now) -> None:
+            nonlocal retry_cancel
+            if generation != retry_generation or outlook_closed:
+                return
+            retry_cancel = None
+            await _run_outlook_sync(reason="automatic_retry", raise_service_error=False,
+                                    expected_generation=generation)
+
+        delay = max(1, (due - dt_util.utcnow()).total_seconds())
+        retry_cancel = async_call_later(hass, delay, _retry_callback)
+
     async def _run_outlook_sync(
+        *,
+        reason: str,
+        raise_service_error: bool,
+        expected_generation: int | None = None,
+    ) -> None:
+        async with outlook_lock:
+            if outlook_closed or (expected_generation is not None and expected_generation != retry_generation):
+                return
+            _cancel_retry()
+            await _run_outlook_sync_locked(reason=reason, raise_service_error=raise_service_error)
+
+    async def _run_outlook_sync_locked(
         *,
         reason: str,
         raise_service_error: bool,
@@ -224,6 +283,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
         try:
             result = await synchronizer.async_sync(reason=reason)
         except (DuonMicrosoftReauthRequired, DuonGraphAuthError) as err:
+            runtime.data.pop("outlook_retry", None)
             await _record_outlook_failure("auth", reason, err)
             entry.async_start_reauth(hass)
             _LOGGER.warning("Autoryzacja Outlook DUON Gaz wymaga odnowienia: %s", type(err).__name__)
@@ -231,18 +291,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
                 raise HomeAssistantError(str(err)) from err
             return
         except (DuonMicrosoftAuthError, DuonGraphError, ValueError) as err:
-            await _record_outlook_failure("graph", reason, err)
-            _LOGGER.warning("Synchronizacja Outlook DUON Gaz nie powiodła się: %s", type(err).__name__)
+            if getattr(err, "retryable", False):
+                state = next_retry(runtime.data.get("outlook_retry"), dt_util.utcnow(),
+                                   getattr(err, "retry_after", 0))
+                runtime.data["outlook_retry"] = state
+                await _record_outlook_failure("graph", reason, err)
+                _schedule_retry()
+                _LOGGER.log(
+                    logging.WARNING if state["status"] == "exhausted" else logging.DEBUG,
+                    "Outlook DUON Gaz: %s (%s); próby: %s; następna: %s",
+                    type(err).__name__, getattr(err, "diagnostic_code", "unknown"),
+                    state["failures"], state["next_at"],
+                )
+            else:
+                runtime.data.pop("outlook_retry", None)
+                await _record_outlook_failure("graph", reason, err)
+                _LOGGER.warning("Synchronizacja Outlook DUON Gaz nie powiodła się: %s", type(err).__name__)
             if raise_service_error:
                 raise HomeAssistantError(str(err)) from err
             return
         except Exception as err:
+            runtime.data.pop("outlook_retry", None)
             await _record_outlook_failure("unexpected", reason, err)
             _LOGGER.error("Nieoczekiwany błąd synchronizacji DUON Gaz: %s", type(err).__name__)
             if raise_service_error:
                 raise HomeAssistantError("Nieoczekiwany błąd synchronizacji DUON Gaz.") from err
             return
 
+        if runtime.data.pop("outlook_retry", None) is not None:
+            await runtime.async_save()
         diagnostics.update()
         if result.get("status") != "ok":
             _LOGGER.warning(
@@ -332,9 +409,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuonGazConfigEntry) -> b
                 second=0,
             )
         )
-        runtime.listeners.append(
-            async_call_later(hass, 30, _startup_outlook_sync)
-        )
+        if retry_due(runtime.data.get("outlook_retry")) is not None:
+            _schedule_retry()
+        else:
+            runtime.listeners.append(
+                async_call_later(hass, 30, _startup_outlook_sync)
+            )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     diagnostics.update()

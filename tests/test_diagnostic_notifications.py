@@ -59,3 +59,41 @@ class NotificationLifecycle(unittest.TestCase):
         self.assertEqual(calls[-1], ("dismiss", "duon_gaz_diagnostics_test"))
         self.assertEqual(len(calls), 3)
         self.assertEqual(runtime.diagnostic_report["status"], "OK")
+
+    
+    def test_retry_does_not_notify_until_exhausted(self):
+        calls = []
+        hass_module = ModuleType("homeassistant")
+        components = ModuleType("homeassistant.components")
+        components.persistent_notification = SimpleNamespace(
+            async_create=lambda hass, message, **kwargs: calls.append("create"),
+            async_dismiss=lambda hass, notification_id: calls.append("dismiss"),
+        )
+        util = ModuleType("homeassistant.util")
+        util.dt = SimpleNamespace(now=lambda: datetime(2030, 12, 1, tzinfo=timezone.utc))
+        package = ModuleType(PACKAGE)
+        package.__path__ = []
+        canonical = ModuleType(f"{PACKAGE}.canonical_statistics")
+        canonical.canonical_refresh_required = lambda runtime: False
+        stubs = {"homeassistant": hass_module, "homeassistant.components": components,
+                 "homeassistant.util": util, PACKAGE: package, canonical.__name__: canonical}
+        load("diagnostic_rules", stubs)
+        diag = load("diagnostics", stubs)
+        runtime = SimpleNamespace(
+            data={"last_outlook_sync": {"status": "error", "errors": [{"stage": "graph"}]},
+                  "outlook_retry": {"status": "pending", "failures": 1}},
+            config={}, entry_id="test", hass=object(), current_tariff=None, async_notify=lambda: None,
+        )
+        controller = diag.DuonDiagnostics(runtime, outlook_configured=True)
+        for n in range(1, 6):
+            runtime.data["outlook_retry"]["failures"] = n
+            controller.update()
+        self.assertNotIn("create", calls)
+        runtime.data["outlook_retry"]["status"] = "exhausted"
+        controller.update()
+        controller.update()
+        self.assertEqual(calls.count("create"), 1)
+        runtime.data["last_outlook_sync"] = {"status": "ok"}
+        runtime.data.pop("outlook_retry")
+        controller.update()
+        self.assertEqual(calls[-1], "dismiss")

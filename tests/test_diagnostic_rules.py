@@ -52,3 +52,24 @@ class Diagnostics(unittest.TestCase):
         r = M.build_diagnostics({}, today=date(2030, 1, 1), outlook_configured=False)
         self.assertFalse(r["problemy"])
         self.assertEqual(r["status"], "Outlook niepołączony")
+
+    
+    def test_outlook_retry_suppresses_only_transient_graph_issue(self):
+        data = {"last_outlook_sync": {"status": "error", "errors": [
+            {"stage": "graph", "error": "SECRET", "code": "token_transport_ClientConnectorError"}]},
+            "outlook_retry": {"status": "pending", "failures": 1}}
+        r = self.report(data)
+        self.assertEqual(r["status"], "Ponawianie")
+        self.assertEqual(r["problemy"], [])
+        self.assertTrue(r["koszty_moga_byc_nieaktualne"])
+        self.assertNotIn("SECRET", str(r))
+        self.assertEqual(r["outlook_bledy_techniczne"][0]["code"], "token_transport_ClientConnectorError")
+        self.assertEqual(self.report(data, publication_pending=True)["problemy"][0]["kod"], "canonical_refresh")
+        data["outlook_retry"]["status"] = "exhausted"
+        self.assertEqual(self.report(data)["problemy"][0]["kod"], "graph")
+        data["last_outlook_sync"] = {"status": "error", "errors": [{"stage": "auth"}]}
+        data["outlook_retry"]["status"] = "pending"
+        self.assertEqual(self.report(data)["problemy"][0]["kod"], "auth")
+        data["last_outlook_sync"] = {"status": "ok"}
+        data.pop("outlook_retry")
+        self.assertEqual(self.report(data)["status"], "OK")

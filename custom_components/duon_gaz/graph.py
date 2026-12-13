@@ -11,7 +11,7 @@ from aiohttp import ClientError
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .microsoft_auth import MicrosoftTokenSession
+from .microsoft_auth import MicrosoftTokenSession, _retry_after
 from .mail_rules import is_matching_invoice_message
 
 _GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
@@ -21,9 +21,18 @@ _MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 class DuonGraphError(RuntimeError):
     """Błąd komunikacji z Microsoft Graph."""
 
+    def __init__(self, message: str, *, retryable: bool = False, diagnostic_code: str = "graph_error", http_status: int | None = None, retry_after: int = 0) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.diagnostic_code = diagnostic_code
+        self.http_status = http_status
+        self.retry_after = retry_after
+
 
 class DuonGraphAuthError(DuonGraphError):
     """Błąd autoryzacji Microsoft Graph."""
+
+    requires_reauth = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,21 +71,32 @@ class DuonGraphClient:
                 params=params,
             ) as response:
                 if response.status in (401, 403):
-                    detail = (await response.text())[:500]
                     raise DuonGraphAuthError(
-                        f"Microsoft Graph odrzucił autoryzację ({response.status}): {detail}"
+                        f"Microsoft Graph odrzucił autoryzację ({response.status}).",
+                        diagnostic_code="graph_auth", http_status=response.status,
                     )
                 if response.status >= 400:
-                    detail = (await response.text())[:500]
                     raise DuonGraphError(
-                        f"Microsoft Graph zwrócił HTTP {response.status}: {detail}"
+                        f"Microsoft Graph zwrócił HTTP {response.status}.",
+                        diagnostic_code="graph_http", http_status=response.status,
+                        retryable=response.status in (408, 429) or response.status >= 500,
+                        retry_after=_retry_after(response),
                     )
-                value = await response.json()
-        except ClientError as err:
-            raise DuonGraphError(f"Błąd połączenia z Microsoft Graph: {err}") from err
+                try:
+                    value = await response.json()
+                except ValueError as err:
+                    raise DuonGraphError(
+                        "Nieprawidłowa odpowiedź Microsoft Graph.",
+                        diagnostic_code="graph_response_invalid", retryable=True,
+                    ) from err
+        except (ClientError, TimeoutError) as err:
+            raise DuonGraphError(
+                "Błąd połączenia z Microsoft Graph.",
+                diagnostic_code="graph_transport_" + type(err).__name__, retryable=True,
+            ) from err
 
         if not isinstance(value, dict):
-            raise DuonGraphError("Microsoft Graph zwrócił nieprawidłową odpowiedź JSON.")
+            raise DuonGraphError("Microsoft Graph zwrócił nieprawidłową odpowiedź JSON.", diagnostic_code="graph_response_invalid", retryable=True)
         return value
 
     async def _list_collection(

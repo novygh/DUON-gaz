@@ -23,6 +23,13 @@ _TOKEN_EXPIRY_MARGIN = 120
 class DuonMicrosoftAuthError(RuntimeError):
     """Błąd uwierzytelniania Microsoft."""
 
+    def __init__(self, message: str, *, retryable: bool = False, diagnostic_code: str = "auth_error", http_status: int | None = None, retry_after: int = 0) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.diagnostic_code = diagnostic_code
+        self.http_status = http_status
+        self.retry_after = retry_after
+
 
 class DuonMicrosoftReauthRequired(DuonMicrosoftAuthError):
     """Token Microsoft wymaga ponownego logowania użytkownika."""
@@ -39,6 +46,12 @@ def _error_detail(data: Any, fallback: str) -> str:
     if code and description:
         return f"{code}: {description}"
     return code or description or fallback
+
+
+def _retry_after(response) -> int:
+    """Honor numeric Retry-After without persisting response headers."""
+    value = response.headers.get("Retry-After", "")
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 8 else 0
 
 
 def _normalize_token(
@@ -215,30 +228,46 @@ class MicrosoftTokenSession:
                     "scope": _SCOPE,
                 },
             ) as response:
-                data = await response.json(content_type=None)
-        except ClientError as err:
+                try:
+                    data = await response.json(content_type=None)
+                except (ValueError, ClientError) as err:
+                    raise DuonMicrosoftAuthError(
+                        "Nieprawidłowa odpowiedź usługi tokenowej Microsoft.",
+                        retryable=True, diagnostic_code="token_response_invalid",
+                        http_status=response.status, retry_after=_retry_after(response),
+                    ) from err
+        except (ClientError, TimeoutError) as err:
             raise DuonMicrosoftAuthError(
-                f"Błąd połączenia podczas odnawiania tokenu Microsoft: {err}"
+                "Błąd połączenia podczas odnawiania tokenu Microsoft.",
+                retryable=True, diagnostic_code="token_transport_" + type(err).__name__,
             ) from err
 
         if response.status >= 400:
             code = str(data.get("error") if isinstance(data, dict) else "")
-            detail = _error_detail(
-                data,
-                f"Microsoft zwrócił HTTP {response.status} podczas odnawiania tokenu.",
-            )
+            known_codes = {
+                "invalid_grant", "interaction_required", "invalid_client",
+                "unauthorized_client", "invalid_request", "invalid_scope",
+                "unsupported_grant_type", "temporarily_unavailable", "server_error",
+            }
+            safe_code = code if code in known_codes else "unknown_oauth_error"
+            detail = f"Microsoft token: HTTP {response.status}, {safe_code}."
             if code in {
-                "invalid_grant",
-                "interaction_required",
-                "invalid_client",
-                "unauthorized_client",
+                "invalid_grant", "interaction_required", "invalid_client", "unauthorized_client",
             }:
-                raise DuonMicrosoftReauthRequired(detail)
-            raise DuonMicrosoftAuthError(detail)
-
-        if not isinstance(data, dict):
+                raise DuonMicrosoftReauthRequired(
+                    detail, diagnostic_code=safe_code, http_status=response.status,
+                )
             raise DuonMicrosoftAuthError(
-                "Microsoft zwrócił nieprawidłową odpowiedź przy odnawianiu tokenu."
+                detail, diagnostic_code=safe_code, http_status=response.status,
+                retryable=(response.status in (408, 429) or response.status >= 500
+                           or code in {"temporarily_unavailable", "server_error"}),
+                retry_after=_retry_after(response),
+            )
+
+        if not isinstance(data, dict) or not data.get("access_token"):
+            raise DuonMicrosoftAuthError(
+                "Microsoft nie zwrócił prawidłowego nowego tokenu dostępu.",
+                retryable=True, diagnostic_code="token_response_invalid",
             )
 
         token = _normalize_token(data, previous)
