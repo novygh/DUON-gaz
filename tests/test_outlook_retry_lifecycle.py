@@ -55,6 +55,9 @@ class Harness:
             PACKAGE + "." + name, ROOT / (path or (name + ".py"))
         )
         module = importlib.util.module_from_spec(spec)
+        # __init__.py is detected as a package; resolve its relative imports
+        # against the isolated test package instead.
+        module.__package__ = PACKAGE
         stubs[spec.name] = module
         with patch.dict(sys.modules, stubs):
             spec.loader.exec_module(module)
