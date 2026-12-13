@@ -4,9 +4,9 @@ Niestandardowa integracja Home Assistant do rekonstrukcji i bieżącego śledzen
 
 ## Aktualna wersja
 
-**0.5.6** — natywne powiadomienia HA, diagnostyka synchronizacji i odzyskiwanie nieukończonej publikacji.
+**0.5.7** — automatyczne ponawianie przejściowych awarii Outlook oraz opóźnione powiadomienia.
 
-Szczegóły wydania: [`RELEASE_NOTES_0.5.6.md`](RELEASE_NOTES_0.5.6.md).
+Szczegóły wydania: [`RELEASE_NOTES_0.5.7.md`](RELEASE_NOTES_0.5.7.md).
 
 ## Główne możliwości
 
@@ -194,3 +194,7 @@ Szczegółowy stan architektury i decyzji projektowych znajduje się w [`docs/ST
 ## Diagnostyka i powiadomienia (0.5.6)
 
 Integracja pokazuje jedno natywne powiadomienie w centrum powiadomień HA przy problemie z Outlook, fakturą, taryfą lub publikacją. Nie wymaga YAML, aplikacji mobilnej ani osobnego watchdoga. Encja **Diagnostyka synchronizacji** zawiera kody problemów, wskazówki i daty ostatniej faktury, synchronizacji oraz publikacji. Powiadomienie jest aktualizowane po zmianie problemu i usuwane po jego rozwiązaniu. Dla wykrytego cyklu trzech pełnych kolejnych miesięcy ostrzega o braku kolejnej faktury po 14 dniach od końca oczekiwanego okresu. To termin kontrolny, nie termin umowny. Ponawianie publikacji korzysta z istniejących zdarzeń Recorder i synchronizacji Outlook; nie dodano cyklicznego pollingu. Szczegóły i ograniczenia: [informacje o wydaniu](RELEASE_NOTES_0.5.6.md).
+
+### Ponawianie Outlook (0.5.7)
+
+Przejściowe awarie połączenia, odświeżenia tokenu oraz HTTP 408/429/5xx: pięć prób po 1, 5, 15, 60 i 180 minutach od poprzedniej próby. Przed wyczerpaniem prób stan diagnostyczny `Ponawianie`, bez nowego alertu Outlook. Po wyczerpaniu prób jeden trwały alert i dalsze próby co 3 godziny; poprawna synchronizacja kasuje stan ponawiania. Wymagana reautoryzacja i błędy danych nadal wymagają natychmiastowej uwagi. Szczegóły w informacjach o wydaniu 0.5.7.

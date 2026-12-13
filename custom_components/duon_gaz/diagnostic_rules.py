@@ -63,6 +63,8 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
     latest = latest_invoice(periods)
     issues = {}
     stages = set()
+    retry = data.get("outlook_retry") or {}
+    retry_pending = False
     if outlook_configured:
         for error in sync.get("errors", []):
             stage = error.get("stage") if isinstance(error, dict) else None
@@ -74,6 +76,12 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
         stages.discard("canonical_refresh")
         # Tariff status belongs to the last tariff scan, not an old error report.
         stages.discard("tariff")
+        retry_pending = (
+            retry.get("status") == "pending" and sync.get("status") == "error"
+            and "graph" in stages
+        )
+        if retry_pending:
+            stages.discard("graph")
         for stage in sorted(stages):
             issues[stage] = _STAGE_HINTS[stage]
         if tariff.get("status") == "partial":
@@ -81,7 +89,7 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
         if not sync.get("status") and not issues:
             state = "Oczekiwanie"
         else:
-            state = "OK"
+            state = "Ponawianie" if retry_pending else "OK"
         deadline = monthly_invoice_deadline(periods)
         if deadline and today > deadline:
             issues["missing_invoice"] = (
@@ -95,7 +103,7 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
         issues["canonical_refresh"] = _STAGE_HINTS["canonical_refresh"]
     if issues:
         state = "Błąd" if any(k not in ("missing_invoice", "tariff") for k in issues) else "Ostrzeżenie"
-    estimates_uncertain = bool(issues.keys() & {
+    estimates_uncertain = retry_pending or bool(issues.keys() & {
         "graph", "auth", "attachments", "pdf_probe", "invoice_preflight",
         "invoice_commit", "store_commit", "unexpected", "tariff", "missing_invoice", "canonical_refresh",
     })
@@ -105,6 +113,11 @@ def build_diagnostics(data: dict[str, Any], *, today: date, outlook_configured: 
         "koszty_moga_byc_nieaktualne": estimates_uncertain,
         "ostatnia_synchronizacja": sync.get("finished_at"),
         "status_outlook": sync.get("status"),
+        "outlook_ponawianie": {k: retry.get(k) for k in ("status", "failures", "first_failure_at", "next_at")} if outlook_configured and retry else None,
+        "outlook_bledy_techniczne": [
+            {k: item[k] for k in ("stage", "code", "http_status") if k in item}
+            for item in sync.get("errors", []) if isinstance(item, dict) and "code" in item
+        ] if outlook_configured else [],
         "liczba_pdf_ostatniej_synchronizacji": sync.get("pdf_count"),
         "liczba_wiadomosci_ostatniej_synchronizacji": sync.get("matched_messages"),
         "wersja_parsera_faktur": sync.get("parser_version") or guard.get("parser_version"),

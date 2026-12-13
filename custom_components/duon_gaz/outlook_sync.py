@@ -187,6 +187,8 @@ class DuonOutlookSynchronizer:
                 subject=subject,
             )
         except DuonGraphError as err:
+            if getattr(err, "retryable", False) or getattr(err, "requires_reauth", False):
+                raise
             result = {
                 "status": "error",
                 "reason": reason,
@@ -251,6 +253,8 @@ class DuonOutlookSynchronizer:
             try:
                 attachments = await self.graph.async_get_pdf_attachments(message_id)
             except DuonGraphError as err:
+                if getattr(err, "retryable", False) or getattr(err, "requires_reauth", False):
+                    raise
                 return await self._block_import(
                     reason=reason,
                     started_at=started_at,
